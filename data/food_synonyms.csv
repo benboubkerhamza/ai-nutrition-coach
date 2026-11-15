@@ -1,0 +1,14 @@
+# Synonymes : nom saisi -> nom de la table (compares apres normalisation).
+alias,nom
+poulet,blanc de poulet
+filet de poulet,blanc de poulet
+escalope de poulet,blanc de poulet
+riz,riz blanc
+patate,pomme de terre
+huile,huile d'olive
+bœuf,bœuf haché 5 %
+bœuf haché,bœuf haché 5 %
+steak haché,bœuf haché 5 %
+lait,lait demi-écrémé
+fromage râpé,emmental
+poivre noir,poivre

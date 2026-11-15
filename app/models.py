@@ -113,6 +113,16 @@ class Macros(BaseModel):
     lipides: float = Field(ge=0)
 
 
+class Food(BaseModel):
+    """One row of the nutrition table: values for 100 g of RAW food."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: NonEmptyStr
+    per_100g: Macros
+    is_provisional: bool  # True = approximate values, not Ciqual
+
+
 class IngredientMacros(Macros):
     """Macros of a single ingredient (computed in V1, displayed in V2)."""
 
