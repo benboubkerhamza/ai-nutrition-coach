@@ -2,7 +2,8 @@
 
 import pytest
 
-from app.services.checker import check_calories
+from app.services.checker import check_calories, find_unauthorized_ingredients
+from app.services.food_database import get_default_database
 
 
 @pytest.mark.parametrize("kcal", [665, 700, 735, 665.0, 735.0])
@@ -37,3 +38,28 @@ def test_gap_is_signed() -> None:
 def test_invalid_target_raises(target: int) -> None:
     with pytest.raises(ValueError):
         check_calories(700, target)
+
+
+# --- find_unauthorized_ingredients --------------------------------------------
+USER_LIST = ["poulet", "épinards", "tomates", "riz", "pommes de terre"]
+
+
+def test_synonym_of_user_ingredient_is_allowed() -> None:
+    names = ["blanc de poulet", "riz blanc", "épinard"]
+    assert find_unauthorized_ingredients(names, USER_LIST, get_default_database()) == []
+
+
+def test_base_products_are_allowed() -> None:
+    names = ["huile d'olive", "sel", "poivre", "épices", "eau"]
+    assert find_unauthorized_ingredients(names, USER_LIST, get_default_database()) == []
+
+
+def test_ingredient_outside_list_is_reported() -> None:
+    names = ["blanc de poulet", "beurre", "saumon"]
+    result = find_unauthorized_ingredients(names, USER_LIST, get_default_database())
+    assert result == ["beurre", "saumon"]
+
+
+def test_unknown_food_is_not_reported_here() -> None:
+    names = ["blanc de poulet", "quinoa"]
+    assert find_unauthorized_ingredients(names, USER_LIST, get_default_database()) == []

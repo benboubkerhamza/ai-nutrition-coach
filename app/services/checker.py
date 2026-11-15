@@ -1,10 +1,13 @@
-"""Check whether a recipe hits the calorie target (±5 %)."""
+"""Checks on a recipe: calorie target (±5 %) and allowed ingredients."""
 
 from dataclasses import dataclass
 
 from app.models import TargetStatus
+from app.services.food_database import FoodDatabase
 
 TOLERANCE_PERCENT = 5
+# Allowed even if the user did not list them (SPEC rule 3).
+BASE_PRODUCTS = ["huile", "sel", "poivre", "épices", "eau"]
 
 
 @dataclass(frozen=True)
@@ -29,3 +32,25 @@ def check_calories(kcal_per_person: float, target_kcal: int) -> CalorieCheck:
     status: TargetStatus = "dans_la_cible" if is_within else "hors_cible"
     gap_percent = difference / target_kcal * 100
     return CalorieCheck(status=status, gap_percent=gap_percent)
+
+
+def find_unauthorized_ingredients(
+    recipe_names: list[str], user_ingredients: list[str], db: FoodDatabase
+) -> list[str]:
+    """Return recipe ingredients that are neither from the user list nor base products.
+
+    Comparison is done on the resolved food (synonyms applied), so "poulet"
+    in the user list allows "blanc de poulet" in the recipe.
+    Unknown foods are ignored here: the calculator reports them.
+    """
+    allowed = _resolved_names(user_ingredients + BASE_PRODUCTS, db)
+    unauthorized: list[str] = []
+    for name in recipe_names:
+        food = db.find(name)
+        if food is not None and food.name not in allowed:
+            unauthorized.append(name)
+    return unauthorized
+
+
+def _resolved_names(names: list[str], db: FoodDatabase) -> set[str]:
+    return {food.name for name in names if (food := db.find(name)) is not None}
