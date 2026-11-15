@@ -1,0 +1,209 @@
+"""Recipe generation by the LLM. The LLM proposes, Python computes.
+
+The LLM never returns nutritional values: its output is validated against
+Recipe / RecipeSet, which forbid any extra field.
+"""
+
+import logging
+import os
+from typing import Any, Protocol, TypeVar
+
+import openai
+from dotenv import load_dotenv
+from pydantic import BaseModel, ValidationError
+
+from app.models import Food, MealRequest, Recipe, RecipeSet
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_MODEL = "gpt-5-mini"  # cheap model; check current pricing before use
+SCHEMA_ATTEMPTS = 2  # 1 call + 1 retry if the output does not match the schema
+# JSON Schema keys kept for OpenAI strict mode. Other constraints are checked by Pydantic.
+STRUCTURAL_KEYS = {"type", "properties", "required", "additionalProperties", "items",
+                   "$defs", "$ref", "enum", "anyOf", "description"}
+
+T = TypeVar("T", bound=BaseModel)
+
+
+class LLMOutputError(Exception):
+    """The LLM output did not match the schema, even after a retry."""
+
+
+class LLMServiceError(Exception):
+    """API problem (key, quota, network). The message is user-facing (French)."""
+
+
+class RecipeGenerator(Protocol):
+    """What the pipeline needs from an LLM. Implemented by the real and fake LLM."""
+
+    call_count: int
+
+    def generate_recipes(self, request: MealRequest, catalog: list[Food]) -> RecipeSet: ...
+
+    def fix_recipe(
+        self, request: MealRequest, recipe: Recipe, feedback: str, catalog: list[Food]
+    ) -> Recipe: ...
+
+
+# --- Prompts (pure functions, easy to test) -----------------------------------
+SYSTEM_PROMPT = """Tu es un coach en nutrition qui propose des recettes simples et réalistes.
+Règles strictes :
+- Utilise UNIQUEMENT les aliments du catalogue fourni, en recopiant leur nom exact dans "nom".
+- "grammes" = poids CRU total pour toutes les personnes.
+- L'huile est toujours comptée en grammes (1 c. à soupe ≈ 10 g).
+- "affichage" = texte lisible en cuisine (ex. "2 œufs", "1 c. à soupe d'huile d'olive").
+- Ne donne AUCUNE valeur nutritionnelle : elles sont calculées ailleurs.
+- Étapes courtes et claires. Bonnes pratiques utiles (cuisson, hygiène).
+Réponds uniquement avec le JSON demandé."""
+
+
+def format_catalog(catalog: list[Food]) -> str:
+    """One line per allowed food: exact name and indicative kcal per 100 g raw."""
+    return "\n".join(f"- {food.name} : {food.per_100g.kcal:g} kcal / 100 g cru" for food in catalog)
+
+
+def build_generation_prompt(request: MealRequest, catalog: list[Food]) -> str:
+    total = request.calories_par_personne * request.nb_personnes
+    return (
+        "Propose exactement 3 recettes différentes.\n"
+        f"Nombre de personnes : {request.nb_personnes}\n"
+        f"Objectif : {request.calories_par_personne} kcal par personne, "
+        f"soit environ {total} kcal pour la recette entière.\n"
+        "Catalogue autorisé (kcal indicatives pour choisir les quantités) :\n"
+        f"{format_catalog(catalog)}"
+    )
+
+
+def build_fix_prompt(request: MealRequest, recipe: Recipe, feedback: str, catalog: list[Food]) -> str:
+    return (
+        "Corrige cette recette et renvoie-la complète.\n"
+        f"Problème : {feedback}\n"
+        f"Nombre de personnes : {request.nb_personnes}\n"
+        "Catalogue autorisé (kcal indicatives pour choisir les quantités) :\n"
+        f"{format_catalog(catalog)}\n"
+        f"Recette actuelle :\n{recipe.model_dump_json()}"
+    )
+
+
+def strict_json_schema(model: type[BaseModel]) -> dict[str, Any]:
+    """JSON schema of a Pydantic model, reduced to keys accepted by OpenAI strict mode."""
+    return _keep_structural_keys(model.model_json_schema())
+
+
+def _keep_structural_keys(node: Any) -> Any:
+    if isinstance(node, list):
+        return [_keep_structural_keys(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    kept = {k: v for k, v in node.items() if k in STRUCTURAL_KEYS}
+    if "properties" in kept:
+        kept["properties"] = {name: _keep_structural_keys(s) for name, s in kept["properties"].items()}
+    if "$defs" in kept:
+        kept["$defs"] = {name: _keep_structural_keys(s) for name, s in kept["$defs"].items()}
+    for key in ("items", "anyOf"):
+        if key in kept:
+            kept[key] = _keep_structural_keys(kept[key])
+    return kept
+
+
+# --- Real LLM -----------------------------------------------------------------
+class OpenAIRecipeGenerator:
+    """Calls the OpenAI API. Network retries are handled by the SDK."""
+
+    def __init__(self, client: Any, model: str) -> None:
+        self._client = client
+        self.model = model
+        self.call_count = 0
+
+    @classmethod
+    def from_env(cls) -> "OpenAIRecipeGenerator":
+        """Build from .env: OPENAI_API_KEY (required), OPENAI_MODEL (optional)."""
+        load_dotenv()
+        api_key = os.getenv("OPENAI_API_KEY")
+        if not api_key:
+            raise LLMServiceError("Clé API absente : ajoute OPENAI_API_KEY dans le fichier .env.")
+        model = os.getenv("OPENAI_MODEL") or DEFAULT_MODEL
+        return cls(openai.OpenAI(api_key=api_key, max_retries=2), model)
+
+    def generate_recipes(self, request: MealRequest, catalog: list[Food]) -> RecipeSet:
+        return self._ask(build_generation_prompt(request, catalog), RecipeSet)
+
+    def fix_recipe(
+        self, request: MealRequest, recipe: Recipe, feedback: str, catalog: list[Food]
+    ) -> Recipe:
+        return self._ask(build_fix_prompt(request, recipe, feedback, catalog), Recipe)
+
+    def _ask(self, user_prompt: str, output_model: type[T]) -> T:
+        """Call the LLM and validate with Pydantic; retry once if invalid."""
+        for attempt in range(1, SCHEMA_ATTEMPTS + 1):
+            raw = self._call(user_prompt, output_model)
+            try:
+                return output_model.model_validate_json(raw)
+            except ValidationError as error:
+                logger.warning("Invalid LLM output (attempt %d): %s", attempt, error)
+        raise LLMOutputError("La réponse du LLM ne respecte pas le format attendu.")
+
+    def _call(self, user_prompt: str, output_model: type[BaseModel]) -> str:
+        self.call_count += 1
+        try:
+            response = self._client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": user_prompt},
+                ],
+                response_format={
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": output_model.__name__,
+                        "schema": strict_json_schema(output_model),
+                        "strict": True,
+                    },
+                },
+            )
+        except openai.APIError as error:
+            raise LLMServiceError(api_error_message(error)) from error
+        return response.choices[0].message.content or ""
+
+
+def api_error_message(error: openai.APIError) -> str:
+    """User-facing French message for an OpenAI API error."""
+    if isinstance(error, openai.AuthenticationError):
+        return "Clé API OpenAI invalide. Vérifie OPENAI_API_KEY dans le fichier .env."
+    if isinstance(error, openai.RateLimitError):
+        return "Quota ou limite de requêtes OpenAI atteint. Réessaie plus tard."
+    if isinstance(error, (openai.APIConnectionError, openai.APITimeoutError)):
+        return "Impossible de joindre OpenAI. Vérifie ta connexion internet."
+    return "Le service OpenAI a renvoyé une erreur. Réessaie plus tard."
+
+
+# --- Fake LLM (tests, offline demo) -------------------------------------------
+class FakeRecipeGenerator:
+    """Scripted LLM: returns prepared answers, no network, no cost.
+
+    `fixes` is a queue consumed by fix_recipe. An item can be an Exception,
+    which is raised instead (to simulate a failure). When the queue is empty,
+    the recipe is returned unchanged.
+    """
+
+    def __init__(self, recipe_set: RecipeSet, fixes: list[Recipe | Exception] | None = None) -> None:
+        self._recipe_set = recipe_set
+        self._fixes = list(fixes or [])
+        self.call_count = 0
+        self.feedbacks: list[str] = []
+
+    def generate_recipes(self, request: MealRequest, catalog: list[Food]) -> RecipeSet:
+        self.call_count += 1
+        return self._recipe_set
+
+    def fix_recipe(
+        self, request: MealRequest, recipe: Recipe, feedback: str, catalog: list[Food]
+    ) -> Recipe:
+        self.call_count += 1
+        self.feedbacks.append(feedback)
+        if not self._fixes:
+            return recipe
+        next_fix = self._fixes.pop(0)
+        if isinstance(next_fix, Exception):
+            raise next_fix
+        return next_fix
