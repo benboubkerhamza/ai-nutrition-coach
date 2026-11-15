@@ -141,3 +141,12 @@ class FinalRecipe(Recipe):
     statut: TargetStatus
     ecart_pourcent: float  # signed: negative = below target
     avertissement: str | None = None
+
+
+class MealResult(BaseModel):
+    """Everything returned for one user request."""
+
+    recettes: list[FinalRecipe]
+    messages: list[str]  # user-facing notes (warnings, ignored ingredients...)
+    nb_appels_llm: int = Field(ge=0)
+    donnees_provisoires: bool  # True while the provisional table is used
