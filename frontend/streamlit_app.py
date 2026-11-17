@@ -26,6 +26,7 @@ from app.models import (  # noqa: E402
     format_validation_errors,
 )
 from app.pipeline import NoUsableIngredientError, generer_repas  # noqa: E402
+from app.services.objectives import RULES  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 
@@ -141,6 +142,10 @@ def render_recipe(recipe: FinalRecipe, index: int) -> None:
         st.success(f"Dans la cible : {status_text}")
     else:
         st.warning(f"Hors cible : {status_text}")
+    if recipe.objectif_atteint:
+        st.success("Objectif atteint", icon="🎯")
+    else:
+        st.warning("Objectif non atteint : " + " ".join(recipe.ecarts_objectif), icon="✖️")
     if recipe.avertissement:
         st.warning(recipe.avertissement)
     if index in st.session_state.get(ADJUSTED_KEY, {}):
@@ -177,6 +182,10 @@ def select_recipe(index: int | None) -> None:
         st.session_state[SELECTED_KEY] = index
 
 
+def objective_badge(recipe: FinalRecipe) -> str:
+    return "🎯 Objectif atteint" if recipe.objectif_atteint else "✖️ Objectif non atteint"
+
+
 def render_card(recipe: FinalRecipe, index: int) -> None:
     per_person = recipe.macros_par_personne
     icon = "✅" if recipe.statut == "dans_la_cible" else "⚠️"
@@ -185,6 +194,7 @@ def render_card(recipe: FinalRecipe, index: int) -> None:
         st.markdown(f"{icon} {per_person.kcal:.0f} kcal / pers")
         st.caption(f"P {per_person.proteines:.0f} g · G {per_person.glucides:.0f} g"
                    f" · L {per_person.lipides:.0f} g")
+        st.caption(objective_badge(recipe))
         st.caption(card_ingredients(recipe))
         # on_click runs BEFORE the rerun, so the detail view shows up on this very click.
         st.button("Voir ce plat", key=f"open_{index}", on_click=select_recipe, args=(index,))
@@ -226,22 +236,23 @@ def main() -> None:
         people = col_people.number_input("Nombre de personnes", 1, MAX_PEOPLE, 1, step=1)
         kcal = col_kcal.number_input("Calories par personne", MIN_CALORIES, MAX_CALORIES, 700,
                                      step=50)
+        objective = st.selectbox("Objectif", list(RULES), format_func=lambda o: RULES[o].label)
         submitted = st.form_submit_button("Générer 3 recettes")
 
     if submitted:
-        handle_submit(text, int(people), int(kcal))
+        handle_submit(text, int(people), int(kcal), objective)
     # Any other click (e.g. a toggle) reruns the script: redisplay the stored result.
     if RESULT_KEY in st.session_state:
         render_result(st.session_state[RESULT_KEY])
 
 
-def handle_submit(text: str, people: int, kcal: int) -> None:
+def handle_submit(text: str, people: int, kcal: int, objective: str) -> None:
     """Validate, call the pipeline, store the result. The old state is cleared first."""
     for key in (RESULT_KEY, SELECTED_KEY, ADJUSTED_KEY, REVIEWS_KEY):
         st.session_state.pop(key, None)
     try:
         request = MealRequest(ingredients=split_ingredients(text), nb_personnes=people,
-                              calories_par_personne=kcal)
+                              calories_par_personne=kcal, objectif=objective)
     except ValidationError as error:
         for message in format_validation_errors(error):
             st.error(message)

@@ -64,6 +64,12 @@ Streamlit → validation → LLM (OpenAI) → matching Ciqual
   (même calcul que le pipeline, Python pur).
 - `review_adjustment` : 1 appel LLM, sortie `AdjustmentReview` validée par Pydantic.
 
-### 10. Interface V2
+### 10. Objectif nutritionnel (app/services/objectives.py) — V2.1
+- Reçoit : macros par personne + objectif choisi.
+- Renvoie : objectif atteint ou non + écarts en français (parts d'énergie 4/4/9).
+- Utilisé par `build_final_recipe` : génération, correction et + / − le vérifient.
+- Les seuils et les consignes de prompt sont à un seul endroit (`RULES`).
+
+### 11. Interface V2
 - État dans `st.session_state` : résultat, plat choisi, recettes ajustées, analyses.
 - Écran des cartes -> écran de détail (+ / −, réinitialiser, analyser) -> retour.

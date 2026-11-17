@@ -68,6 +68,7 @@ saisie → validation Pydantic → LLM (3 recettes, sans macros)
 | `app/llm.py` | Appel OpenAI (sortie structurée) + `FakeRecipeGenerator` |
 | `app/pipeline.py` | `generer_repas` : orchestration et boucle de correction |
 | `app/services/portions.py` | V2 : pas des boutons + / − (`data/food_steps.csv`) |
+| `app/services/objectives.py` | V2.1 : objectifs, seuils, vérification Python |
 | `app/adjustment.py` | V2 : ajustement d'un ingrédient + recalcul, analyse LLM |
 | `frontend/streamlit_app.py` | Interface, sans logique métier |
 
@@ -103,8 +104,10 @@ Règles clés :
 - [x] Pas par aliment + recalcul Python (`MealResult.demande`)
 - [x] Boutons + / −, réinitialiser
 - [x] Bouton « Analyser mes modifications » (sortie `AdjustmentReview` validée)
-- [ ] Tester l'analyse avec le vrai LLM
-- [ ] Cible de protéines (équilibre des macros)
+- [x] Tester l'analyse avec le vrai LLM (prompt raccourci après le test)
+- [x] V2.1 : objectif nutritionnel (Équilibré, Riche en protéines, Gourmand),
+  vérifié en Python et intégré à la boucle de correction
+- [ ] Confirmer les seuils glucides / lipides sur le rapport ANSES 2016
 
 ## Limites connues
 
@@ -112,10 +115,10 @@ Règles clés :
 - Correspondance des noms volontairement stricte (pas de recherche floue) :
   un ingrédient absent de la table est ignoré et signalé.
 - Les restes déjà cuits (exception de la SPEC) ne sont pas gérés : reporté en V2.
-- Seules les calories sont visées : le LLM atteint la cible en chargeant les
-  féculents (ex. 300 g de riz pour 150 g de poulet à 2), d'où des recettes
-  pauvres en protéines (14 à 33 g/pers mesurés). Piste V2 : contrainte sur
-  les protéines ou l'équilibre des macros.
+- En V1, seules les calories étaient visées : le LLM chargeait les féculents
+  (ex. 300 g de riz pour 150 g de poulet à 2). Traité en V2.1 par l'objectif
+  nutritionnel. Ses seuils sont des repères **journaliers** ANSES appliqués à un
+  seul repas (approximation), et glucides / lipides restent à confirmer.
 - Le champ `affichage` est du texte libre du LLM et peut être approximatif
   (ex. « 15 g (≈1,5 c. à soupe) d'huile » pour ≈1 c. à soupe). Les calculs
   utilisent uniquement `grammes`, donc sans impact sur les macros.

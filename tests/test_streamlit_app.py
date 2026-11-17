@@ -139,3 +139,33 @@ def test_review_button_shows_coach_opinion_and_is_cleared_by_a_new_click(
 
     app.button(key="qty_0_0_1").click().run()  # quantities changed: old review is dropped
     assert "Plus de poulet, c'est parfait." not in [i.value for i in app.info]
+
+
+def test_form_offers_the_three_objectives_with_equilibre_first() -> None:
+    app = AppTest.from_file(APP_FILE, default_timeout=TIMEOUT_S).run()
+    select = app.selectbox[0]
+    assert select.label == "Objectif"
+    assert select.options == ["Équilibré", "Riche en protéines", "Gourmand"]
+    assert select.value == "equilibre"
+
+
+def test_objective_badge_on_card_and_detail() -> None:
+    result = _stored_result()
+    missed = result.recettes[0].model_copy(update={
+        "objectif_atteint": False,
+        "ecarts_objectif": ["Protéines : 58 % des calories, vise au plus 20 %."],
+    })
+    app = AppTest.from_file(APP_FILE, default_timeout=TIMEOUT_S)
+    app.session_state["result"] = result.model_copy(update={"recettes": [missed]})
+    app.run()
+    assert "✖️ Objectif non atteint" in [c.value for c in app.caption]
+    app.button(key="open_0").click().run()
+    assert ("Objectif non atteint : Protéines : 58 % des calories, vise au plus 20 %."
+            in [w.value for w in app.warning])
+
+
+def test_plus_minus_recompute_the_objective_badge() -> None:
+    app = _app_with_result()  # stored badge: atteint (default value of the fixture)
+    app.button(key="open_0").click().run()
+    app.button(key="qty_0_0_1").click().run()  # recompute: chicken only -> protein far above 20 %
+    assert any(w.value.startswith("Objectif non atteint : Protéines") for w in app.warning)
