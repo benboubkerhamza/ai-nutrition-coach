@@ -29,6 +29,8 @@ logging.basicConfig(level=logging.INFO)
 
 DEFAULT_INGREDIENTS = "poulet, épinards, tomates, riz, pommes de terre"
 RESULT_KEY = "result"  # st.session_state key: keeps the last result across reruns
+SELECTED_KEY = "selected"  # index of the recipe opened in the detail view (absent = cards)
+CARD_INGREDIENTS = 3  # ingredients previewed on a card
 
 
 def split_ingredients(text: str) -> list[str]:
@@ -84,7 +86,40 @@ def render_recipe(recipe: FinalRecipe, index: int) -> None:
     if recipe.bonnes_pratiques:
         st.markdown("**Bonnes pratiques**")
         st.markdown("\n".join(f"- {tip}" for tip in recipe.bonnes_pratiques))
-    st.divider()
+
+
+def card_ingredients(recipe: FinalRecipe) -> str:
+    """Preview of the first ingredients, e.g. 'riz blanc, blanc de poulet, brocoli…'."""
+    names = [ingredient.nom for ingredient in recipe.ingredients[:CARD_INGREDIENTS]]
+    suffix = "…" if len(recipe.ingredients) > CARD_INGREDIENTS else ""
+    return ", ".join(names) + suffix
+
+
+def select_recipe(index: int | None) -> None:
+    """Button callback: open a recipe (index) or go back to the cards (None)."""
+    if index is None:
+        st.session_state.pop(SELECTED_KEY, None)
+    else:
+        st.session_state[SELECTED_KEY] = index
+
+
+def render_card(recipe: FinalRecipe, index: int) -> None:
+    per_person = recipe.macros_par_personne
+    icon = "✅" if recipe.statut == "dans_la_cible" else "⚠️"
+    with st.container(border=True):
+        st.markdown(f"**{recipe.nom}**")
+        st.markdown(f"{icon} {per_person.kcal:.0f} kcal / pers")
+        st.caption(f"P {per_person.proteines:.0f} g · G {per_person.glucides:.0f} g"
+                   f" · L {per_person.lipides:.0f} g")
+        st.caption(card_ingredients(recipe))
+        # on_click runs BEFORE the rerun, so the detail view shows up on this very click.
+        st.button("Voir ce plat", key=f"open_{index}", on_click=select_recipe, args=(index,))
+
+
+def render_cards(recipes: list[FinalRecipe]) -> None:
+    for column, (index, recipe) in zip(st.columns(len(recipes)), enumerate(recipes)):
+        with column:
+            render_card(recipe, index)
 
 
 def render_result(result: MealResult) -> None:
@@ -94,8 +129,13 @@ def render_result(result: MealResult) -> None:
         st.info(message)
     if not result.recettes:
         st.error("Aucune recette valide n'a pu être générée. Essaie d'autres ingrédients.")
-    for index, recipe in enumerate(result.recettes):
-        render_recipe(recipe, index)
+        return
+    selected = st.session_state.get(SELECTED_KEY)
+    if selected is None or selected >= len(result.recettes):
+        render_cards(result.recettes)
+    else:
+        st.button("← Retour aux 3 plats", on_click=select_recipe, args=(None,))
+        render_recipe(result.recettes[selected], selected)
     st.caption(f"Appels LLM pour cette demande : {result.nb_appels_llm}")
 
 
@@ -121,8 +161,9 @@ def main() -> None:
 
 
 def handle_submit(text: str, people: int, kcal: int) -> None:
-    """Validate, call the pipeline, store the result. The old result is cleared first."""
-    st.session_state.pop(RESULT_KEY, None)
+    """Validate, call the pipeline, store the result. The old state is cleared first."""
+    for key in (RESULT_KEY, SELECTED_KEY):
+        st.session_state.pop(key, None)
     try:
         request = MealRequest(ingredients=split_ingredients(text), nb_personnes=people,
                               calories_par_personne=kcal)

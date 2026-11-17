@@ -7,6 +7,7 @@ from streamlit.testing.v1 import AppTest
 from app.models import FinalRecipe, IngredientMacros, Macros, MealResult, RecipeIngredient
 
 APP_FILE = str(Path(__file__).resolve().parents[1] / "frontend" / "streamlit_app.py")
+TIMEOUT_S = 10  # the first run imports streamlit/pandas/openai: 3 s (default) can be too short
 DETAIL = "330 kcal · P 46.5 g · G 0.0 g · L 15.0 g"
 
 
@@ -31,28 +32,46 @@ def _all_markdown(app: AppTest) -> str:
 
 
 def test_app_renders_form() -> None:
-    app = AppTest.from_file(APP_FILE).run()
+    app = AppTest.from_file(APP_FILE, default_timeout=TIMEOUT_S).run()
     assert not app.exception
     assert app.title[0].value == "AI Nutrition Coach"
     assert app.number_input[1].value == 700
 
 
 def test_empty_ingredients_show_french_error() -> None:
-    app = AppTest.from_file(APP_FILE).run()
+    app = AppTest.from_file(APP_FILE, default_timeout=TIMEOUT_S).run()
     app.text_area[0].input(" , ")
     app.button[0].click().run()
     assert not app.exception
     assert [e.value for e in app.error] == ["Indique entre 1 et 15 ingrédients."]
 
 
-def test_stored_result_survives_rerun_and_toggle_shows_detail() -> None:
-    app = AppTest.from_file(APP_FILE)
+def _app_with_result() -> AppTest:
+    app = AppTest.from_file(APP_FILE, default_timeout=TIMEOUT_S)
     app.session_state["result"] = _stored_result()
-    app.run()
+    return app.run()
+
+
+def test_result_starts_on_cards() -> None:
+    app = _app_with_result()
+    assert not app.exception
+    assert "**Poulet grillé**" in _all_markdown(app)
+    assert "⚠️ 330 kcal / pers" in _all_markdown(app)
+    assert "150 g de poulet (150 g)" not in _all_markdown(app)  # detail not shown yet
+
+
+def test_open_card_then_toggle_detail_then_go_back() -> None:
+    app = _app_with_result()
+    app.button(key="open_0").click().run()  # a click = a full rerun of the script
     assert not app.exception
     assert "150 g de poulet (150 g)" in _all_markdown(app)
     assert DETAIL not in _all_markdown(app)
 
-    app.toggle[0].set_value(True).run()  # a click = a full rerun of the script
-    assert not app.exception
+    app.toggle[0].set_value(True).run()
     assert DETAIL in _all_markdown(app)
+
+    back = next(b for b in app.button if b.label == "← Retour aux 3 plats")
+    back.click().run()
+    assert not app.exception
+    assert "150 g de poulet (150 g)" not in _all_markdown(app)
+    assert "⚠️ 330 kcal / pers" in _all_markdown(app)
