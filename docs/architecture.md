@@ -13,7 +13,7 @@ Streamlit → validation → LLM (OpenAI) → matching Ciqual
 ### 1. Validation (app/models.py)
 - Reçoit : liste d'ingrédients (texte), nb de personnes, kcal par personne.
 - Renvoie : un objet Pydantic validé.
-- Erreurs : liste vide, nb de personnes <= 0, kcal hors de 200-1500
+- Erreurs : liste vide, nb de personnes <= 0, kcal hors de 50-3000
   -> message clair à l'utilisateur, aucun appel LLM.
 
 ### 2. Génération de recette (app/llm.py)

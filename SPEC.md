@@ -16,7 +16,7 @@ calorique, générer 3 recettes dont les calories sont calculées par Python
 Validation (Pydantic) :
 - ingredients : 1 à 15 éléments, texte non vide
 - nb_personnes : entier de 1 à 10
-- calories_par_personne : entier de 200 à 1500
+- calories_par_personne : entier de 50 à 3000
 - Si invalide : message clair, aucun appel LLM.
 
 ## Contrat de sortie du LLM (SANS macros)
