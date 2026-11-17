@@ -51,3 +51,19 @@ Streamlit → validation → LLM (OpenAI) → matching Ciqual
 
 ### 7. Interface (frontend/streamlit_app.py)
 - Formulaire -> appelle generer_repas -> affiche recettes, macros, statut.
+
+## Ajouts V2 (voir SPEC_V2.md)
+
+### 8. Pas par aliment (app/services/portions.py)
+- Lit `data/food_steps.csv` (fichier séparé de la table nutritionnelle).
+- Renvoie le pas d'un aliment (grammes + unité optionnelle), 10 g par défaut.
+
+### 9. Ajustement (app/adjustment.py)
+- `next_quantity` : applique un pas, avec les limites (pas minimum, 3000 g).
+- `adjust_ingredient` : modifie un ingrédient puis recalcule la recette
+  (même calcul que le pipeline, Python pur).
+- `review_adjustment` : 1 appel LLM, sortie `AdjustmentReview` validée par Pydantic.
+
+### 10. Interface V2
+- État dans `st.session_state` : résultat, plat choisi, recettes ajustées, analyses.
+- Écran des cartes -> écran de détail (+ / −, réinitialiser, analyser) -> retour.
