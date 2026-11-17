@@ -11,12 +11,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import streamlit as st  # noqa: E402
 from pydantic import ValidationError  # noqa: E402
 
-from app.adjustment import adjust_ingredient, can_adjust  # noqa: E402
+from app.adjustment import adjust_ingredient, can_adjust, review_adjustment  # noqa: E402
 from app.llm import LLMOutputError, LLMServiceError, OpenAIRecipeGenerator  # noqa: E402
 from app.models import (  # noqa: E402
     MAX_CALORIES,
     MAX_PEOPLE,
     MIN_CALORIES,
+    AdjustmentReview,
     FinalRecipe,
     IngredientMacros,
     MealRequest,
@@ -32,6 +33,7 @@ DEFAULT_INGREDIENTS = "poulet, épinards, tomates, riz, pommes de terre"
 RESULT_KEY = "result"  # st.session_state key: keeps the last result across reruns
 SELECTED_KEY = "selected"  # index of the recipe opened in the detail view (absent = cards)
 ADJUSTED_KEY = "adjusted"  # {recipe index: adjusted FinalRecipe}; originals stay in the result
+REVIEWS_KEY = "reviews"  # {recipe index: AdjustmentReview} of the CURRENT adjusted version
 CARD_INGREDIENTS = 3  # ingredients previewed on a card
 
 
@@ -64,11 +66,49 @@ def change_quantity(recipe_index: int, ingredient_index: int, direction: int) ->
     recipe = current_recipe(result, recipe_index)
     adjusted = adjust_ingredient(recipe, ingredient_index, direction, result.demande)
     st.session_state.setdefault(ADJUSTED_KEY, {})[recipe_index] = adjusted
+    # The previous analysis described other quantities: it no longer applies.
+    st.session_state.get(REVIEWS_KEY, {}).pop(recipe_index, None)
 
 
 def reset_recipe(recipe_index: int) -> None:
     """Button callback: back to the LLM's original quantities."""
-    st.session_state.get(ADJUSTED_KEY, {}).pop(recipe_index, None)
+    for key in (ADJUSTED_KEY, REVIEWS_KEY):
+        st.session_state.get(key, {}).pop(recipe_index, None)
+
+
+def run_review(result: MealResult, index: int) -> None:
+    """One LLM call on the adjusted recipe; the review is stored for later reruns."""
+    try:
+        llm = OpenAIRecipeGenerator.from_env()
+        with st.spinner("Analyse de tes modifications…"):
+            review = review_adjustment(llm, result.demande, result.recettes[index],
+                                       current_recipe(result, index))
+    except (LLMServiceError, LLMOutputError) as error:
+        st.error(str(error))
+        return
+    st.session_state.setdefault(REVIEWS_KEY, {})[index] = review
+
+
+def render_review(review: AdjustmentReview) -> None:
+    st.markdown("**Avis du coach**")
+    st.info(review.avis)
+    for alert in review.alertes:
+        st.warning(alert)
+    st.markdown("**Étapes adaptées aux nouvelles quantités**")
+    st.markdown("\n".join(f"{n}. {step}" for n, step in enumerate(review.etapes, start=1)))
+
+
+def render_review_section(result: MealResult, index: int) -> None:
+    """Only for an adjusted recipe: the 'Analyser' button and the stored review."""
+    if index not in st.session_state.get(ADJUSTED_KEY, {}):
+        return
+    st.divider()
+    # Not an on_click callback: we want the spinner and errors displayed in the page.
+    if st.button("Analyser mes modifications", key=f"review_{index}"):
+        run_review(result, index)
+    review = st.session_state.get(REVIEWS_KEY, {}).get(index)
+    if review is not None:
+        render_review(review)
 
 
 def render_quantity_buttons(recipe: FinalRecipe, recipe_index: int, i: int, columns: list) -> None:
@@ -170,6 +210,7 @@ def render_result(result: MealResult) -> None:
     else:
         st.button("← Retour aux 3 plats", on_click=select_recipe, args=(None,))
         render_recipe(current_recipe(result, selected), selected)
+        render_review_section(result, selected)
     st.caption(f"Appels LLM pour cette demande : {result.nb_appels_llm}")
 
 
@@ -196,7 +237,7 @@ def main() -> None:
 
 def handle_submit(text: str, people: int, kcal: int) -> None:
     """Validate, call the pipeline, store the result. The old state is cleared first."""
-    for key in (RESULT_KEY, SELECTED_KEY, ADJUSTED_KEY):
+    for key in (RESULT_KEY, SELECTED_KEY, ADJUSTED_KEY, REVIEWS_KEY):
         st.session_state.pop(key, None)
     try:
         request = MealRequest(ingredients=split_ingredients(text), nb_personnes=people,

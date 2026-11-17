@@ -12,12 +12,22 @@ from app.llm import (
     FakeRecipeGenerator,
     LLMOutputError,
     LLMServiceError,
+    REVIEW_SYSTEM_PROMPT,
     OpenAIRecipeGenerator,
     build_fix_prompt,
     build_generation_prompt,
+    build_review_prompt,
     strict_json_schema,
 )
-from app.models import Food, Macros, MealRequest, Recipe, RecipeSet
+from app.models import (
+    AdjustmentReview,
+    FinalRecipe,
+    Food,
+    Macros,
+    MealRequest,
+    Recipe,
+    RecipeSet,
+)
 
 REQUEST = MealRequest(ingredients=["poulet", "riz"], nb_personnes=2, calories_par_personne=700)
 CATALOG = [
@@ -137,3 +147,44 @@ def test_fake_generator_replays_and_counts() -> None:
         fake.fix_recipe(REQUEST, recipe_set.recettes[0], "encore", CATALOG)
     assert fake.call_count == 3
     assert fake.feedbacks == ["trop", "encore"]
+
+
+# --- V2: review of an adjusted recipe -----------------------------------------
+REVIEW_JSON = json.dumps({"avis": "Bien.", "alertes": [], "etapes": ["Cuire 300 g."]})
+
+
+def _adjusted() -> FinalRecipe:
+    macros = Macros(kcal=360, proteines=69, glucides=0, lipides=5.4)
+    data = {**RECIPE_DATA, "ingredients": [{**RECIPE_DATA["ingredients"][0], "grammes": 325}]}
+    return FinalRecipe(**data, macros_total=macros, macros_par_personne=macros,
+                       macros_par_ingredient=[], statut="hors_cible", ecart_pourcent=-48.6)
+
+
+def test_review_prompt_shows_before_after_and_python_macros() -> None:
+    prompt = build_review_prompt(REQUEST, Recipe(**RECIPE_DATA), _adjusted())
+    assert "- blanc de poulet : 300 g -> 325 g" in prompt
+    assert "360 kcal, protéines 69 g" in prompt
+    assert "ne pas recalculer" in prompt
+    assert "1. Cuire." in prompt
+
+
+def test_review_uses_its_own_system_prompt_and_is_validated() -> None:
+    client = StubClient([REVIEW_JSON])
+    review = OpenAIRecipeGenerator(client, "m").review_adjustment(
+        REQUEST, Recipe(**RECIPE_DATA), _adjusted())
+    assert review == AdjustmentReview(avis="Bien.", alertes=[], etapes=["Cuire 300 g."])
+    assert client.calls[0]["messages"][0]["content"] == REVIEW_SYSTEM_PROMPT
+
+
+def test_review_with_macros_is_rejected() -> None:
+    with_macros = json.dumps({"avis": "Bien.", "alertes": [], "etapes": ["x"], "kcal": 500})
+    generator = OpenAIRecipeGenerator(StubClient([with_macros, with_macros]), "m")
+    with pytest.raises(LLMOutputError):
+        generator.review_adjustment(REQUEST, Recipe(**RECIPE_DATA), _adjusted())
+
+
+def test_fake_review_is_scripted() -> None:
+    review = AdjustmentReview(avis="Ok", alertes=["Trop d'huile"], etapes=["Cuire."])
+    fake = FakeRecipeGenerator(RecipeSet.model_validate_json(RECIPE_SET_JSON), review=review)
+    assert fake.review_adjustment(REQUEST, Recipe(**RECIPE_DATA), _adjusted()) is review
+    assert fake.call_count == 1

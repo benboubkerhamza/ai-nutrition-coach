@@ -4,7 +4,15 @@ One click changes one ingredient by its cooking step, then the whole recipe
 is recomputed exactly like in the pipeline (same calculator, same check).
 """
 
-from app.models import MAX_GRAMS, FinalRecipe, MealRequest, Recipe, RecipeIngredient
+from app.llm import AdjustmentReviewer
+from app.models import (
+    MAX_GRAMS,
+    AdjustmentReview,
+    FinalRecipe,
+    MealRequest,
+    Recipe,
+    RecipeIngredient,
+)
 from app.pipeline import build_final_recipe
 from app.services.food_database import FoodDatabase, get_default_database
 from app.services.nutrition_calculator import compute_recipe_nutrition
@@ -73,3 +81,12 @@ def adjust_ingredient(
     nutrition = compute_recipe_nutrition(base, request.nb_personnes, db.find)
     # A fresh FinalRecipe: the old warning ("objectif non atteint...") no longer applies.
     return build_final_recipe(base, nutrition, request)
+
+
+def review_adjustment(
+    llm: AdjustmentReviewer, request: MealRequest, original: Recipe, adjusted: FinalRecipe
+) -> AdjustmentReview:
+    """One LLM call: opinion on the adjusted recipe. Same ingredients required, only grams change."""
+    if [i.nom for i in original.ingredients] != [i.nom for i in adjusted.ingredients]:
+        raise ValueError("original and adjusted recipes must have the same ingredients")
+    return llm.review_adjustment(request, original, adjusted)

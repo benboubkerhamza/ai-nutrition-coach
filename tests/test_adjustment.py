@@ -11,8 +11,19 @@ from app.adjustment import (
     can_change,
     display_text,
     next_quantity,
+    review_adjustment,
 )
-from app.models import MAX_GRAMS, FinalRecipe, Food, Macros, MealRequest, Recipe
+from app.llm import FakeRecipeGenerator
+from app.models import (
+    MAX_GRAMS,
+    AdjustmentReview,
+    FinalRecipe,
+    Food,
+    Macros,
+    MealRequest,
+    Recipe,
+    RecipeSet,
+)
 from app.pipeline import build_final_recipe
 from app.services.food_database import FoodDatabase
 from app.services.nutrition_calculator import compute_recipe_nutrition
@@ -127,3 +138,21 @@ def test_can_adjust_uses_the_ingredient_step() -> None:
     recipe = final_recipe(chicken=25, egg=100)
     assert can_adjust(recipe, 0, -1, DB, STEPS) is False  # chicken already at one step
     assert can_adjust(recipe, 2, -1, DB, STEPS) is True  # 2 eggs -> 1 egg
+
+
+# --- review_adjustment --------------------------------------------------------
+def test_review_calls_the_llm_once() -> None:
+    review = AdjustmentReview(avis="Ok", alertes=[], etapes=["Cuire."])
+    fake = FakeRecipeGenerator(RecipeSet(recettes=[final_recipe()] * 3), review=review)
+    before = final_recipe()
+    after = adjust_ingredient(before, 1, -1, REQUEST, DB, STEPS)
+    assert review_adjustment(fake, REQUEST, before, after) is review
+    assert fake.call_count == 1
+
+
+def test_review_refuses_different_ingredients() -> None:
+    fake = FakeRecipeGenerator(RecipeSet(recettes=[final_recipe()] * 3))
+    other = final_recipe().model_copy(update={"ingredients": final_recipe().ingredients[:2]})
+    with pytest.raises(ValueError):
+        review_adjustment(fake, REQUEST, final_recipe(), other)
+    assert fake.call_count == 0

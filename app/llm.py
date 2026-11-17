@@ -12,7 +12,7 @@ import openai
 from dotenv import load_dotenv
 from pydantic import BaseModel, ValidationError
 
-from app.models import Food, MealRequest, Recipe, RecipeSet
+from app.models import AdjustmentReview, FinalRecipe, Food, MealRequest, Recipe, RecipeSet
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +43,16 @@ class RecipeGenerator(Protocol):
     def fix_recipe(
         self, request: MealRequest, recipe: Recipe, feedback: str, catalog: list[Food]
     ) -> Recipe: ...
+
+
+class AdjustmentReviewer(Protocol):
+    """What the V2 'Analyser' button needs. Implemented by the real and fake LLM."""
+
+    call_count: int
+
+    def review_adjustment(
+        self, request: MealRequest, original: Recipe, adjusted: FinalRecipe
+    ) -> AdjustmentReview: ...
 
 
 # --- Prompts (pure functions, easy to test) -----------------------------------
@@ -82,6 +92,39 @@ def build_fix_prompt(request: MealRequest, recipe: Recipe, feedback: str, catalo
         "Catalogue autorisé (kcal indicatives pour choisir les quantités) :\n"
         f"{format_catalog(catalog)}\n"
         f"Recette actuelle :\n{recipe.model_dump_json()}"
+    )
+
+
+REVIEW_SYSTEM_PROMPT = """Tu es un coach en nutrition et un cuisinier.
+Un utilisateur a modifié les quantités d'une recette. Donne ton avis.
+Règles strictes :
+- Les valeurs nutritionnelles fournies sont calculées par un programme : ne les recalcule
+  pas, n'en invente aucune. Tu peux citer celles fournies.
+- Juge surtout la cuisine : faisabilité, texture, cuisson, proportions (ex. trop d'œufs).
+- "alertes" : problèmes concrets (cuisine ou équilibre), liste vide s'il n'y en a pas.
+- "etapes" : étapes complètes adaptées aux NOUVELLES quantités, sans ajouter d'ingrédient.
+Réponds uniquement avec le JSON demandé."""
+
+
+def build_review_prompt(request: MealRequest, original: Recipe, adjusted: FinalRecipe) -> str:
+    """Original vs new grams, plus the Python-computed macros per person."""
+    lines = [
+        f"- {new.nom} : {old.grammes:g} g -> {new.grammes:g} g"
+        for old, new in zip(original.ingredients, adjusted.ingredients, strict=True)
+    ]
+    m = adjusted.macros_par_personne
+    status = "dans la cible" if adjusted.statut == "dans_la_cible" else "hors cible"
+    return (
+        f"Recette : {adjusted.nom}\n"
+        f"Nombre de personnes : {request.nb_personnes}\n"
+        f"Objectif : {request.calories_par_personne} kcal par personne\n"
+        "Quantités crues pour toutes les personnes (avant -> après) :\n"
+        + "\n".join(lines) + "\n"
+        f"Valeurs par personne après modification (calculées, ne pas recalculer) : "
+        f"{m.kcal:.0f} kcal, protéines {m.proteines:.0f} g, glucides {m.glucides:.0f} g, "
+        f"lipides {m.lipides:.0f} g ({status}, écart {adjusted.ecart_pourcent:+.1f} %).\n"
+        "Étapes d'origine :\n"
+        + "\n".join(f"{n}. {step}" for n, step in enumerate(original.etapes, start=1))
     )
 
 
@@ -133,23 +176,29 @@ class OpenAIRecipeGenerator:
     ) -> Recipe:
         return self._ask(build_fix_prompt(request, recipe, feedback, catalog), Recipe)
 
-    def _ask(self, user_prompt: str, output_model: type[T]) -> T:
+    def review_adjustment(
+        self, request: MealRequest, original: Recipe, adjusted: FinalRecipe
+    ) -> AdjustmentReview:
+        prompt = build_review_prompt(request, original, adjusted)
+        return self._ask(prompt, AdjustmentReview, REVIEW_SYSTEM_PROMPT)
+
+    def _ask(self, user_prompt: str, output_model: type[T], system_prompt: str = SYSTEM_PROMPT) -> T:
         """Call the LLM and validate with Pydantic; retry once if invalid."""
         for attempt in range(1, SCHEMA_ATTEMPTS + 1):
-            raw = self._call(user_prompt, output_model)
+            raw = self._call(user_prompt, output_model, system_prompt)
             try:
                 return output_model.model_validate_json(raw)
             except ValidationError as error:
                 logger.warning("Invalid LLM output (attempt %d): %s", attempt, error)
         raise LLMOutputError("La réponse du LLM ne respecte pas le format attendu.")
 
-    def _call(self, user_prompt: str, output_model: type[BaseModel]) -> str:
+    def _call(self, user_prompt: str, output_model: type[BaseModel], system_prompt: str) -> str:
         self.call_count += 1
         try:
             response = self._client.chat.completions.create(
                 model=self.model,
                 messages=[
-                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
                 ],
                 response_format={
@@ -186,9 +235,15 @@ class FakeRecipeGenerator:
     the recipe is returned unchanged.
     """
 
-    def __init__(self, recipe_set: RecipeSet, fixes: list[Recipe | Exception] | None = None) -> None:
+    def __init__(
+        self,
+        recipe_set: RecipeSet,
+        fixes: list[Recipe | Exception] | None = None,
+        review: AdjustmentReview | Exception | None = None,
+    ) -> None:
         self._recipe_set = recipe_set
         self._fixes = list(fixes or [])
+        self._review = review  # answer of review_adjustment (or an Exception to raise)
         self.call_count = 0
         self.feedbacks: list[str] = []
 
@@ -207,3 +262,13 @@ class FakeRecipeGenerator:
         if isinstance(next_fix, Exception):
             raise next_fix
         return next_fix
+
+    def review_adjustment(
+        self, request: MealRequest, original: Recipe, adjusted: FinalRecipe
+    ) -> AdjustmentReview:
+        self.call_count += 1
+        if self._review is None:
+            raise LLMOutputError("No scripted review in this fake.")
+        if isinstance(self._review, Exception):
+            raise self._review
+        return self._review

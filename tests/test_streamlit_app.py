@@ -2,15 +2,19 @@
 
 from pathlib import Path
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
+from app.llm import FakeRecipeGenerator, OpenAIRecipeGenerator
 from app.models import (
+    AdjustmentReview,
     FinalRecipe,
     IngredientMacros,
     Macros,
     MealRequest,
     MealResult,
     RecipeIngredient,
+    RecipeSet,
 )
 
 APP_FILE = str(Path(__file__).resolve().parents[1] / "frontend" / "streamlit_app.py")
@@ -110,3 +114,28 @@ def test_adjusted_recipe_is_shown_on_the_card() -> None:
     back.click().run()
     # 175 g of blanc de poulet at 110 kcal/100 g (provisional table) = 192.5 kcal, 1 person
     assert "192 kcal / pers" in _all_markdown(app)
+
+
+def test_review_button_shows_coach_opinion_and_is_cleared_by_a_new_click(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    review = AdjustmentReview(avis="Plus de poulet, c'est parfait.", alertes=["Pense au sel."],
+                              etapes=["Griller 175 g de poulet."])
+    fake = FakeRecipeGenerator(RecipeSet(recettes=[_stored_result().recettes[0]] * 3),
+                               review=review)
+    monkeypatch.setattr(OpenAIRecipeGenerator, "from_env", classmethod(lambda cls: fake))
+
+    app = _app_with_result()
+    app.button(key="open_0").click().run()
+    assert not any(b.key == "review_0" for b in app.button)  # nothing to analyse yet
+
+    app.button(key="qty_0_0_1").click().run()
+    app.button(key="review_0").click().run()
+    assert not app.exception
+    assert fake.call_count == 1
+    assert "Plus de poulet, c'est parfait." in [i.value for i in app.info]
+    assert "Pense au sel." in [w.value for w in app.warning]
+    assert "1. Griller 175 g de poulet." in _all_markdown(app)
+
+    app.button(key="qty_0_0_1").click().run()  # quantities changed: old review is dropped
+    assert "Plus de poulet, c'est parfait." not in [i.value for i in app.info]

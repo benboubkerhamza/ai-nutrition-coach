@@ -4,8 +4,12 @@
 calorique, l'application propose **3 recettes**. Le LLM (OpenAI) propose les
 recettes ; **les calories et macros sont calculées en Python**, jamais par le LLM.
 
-Projet d'apprentissage. Références : [SPEC.md](SPEC.md),
+Projet d'apprentissage. Références : [SPEC.md](SPEC.md), [SPEC_V2.md](SPEC_V2.md),
 [docs/architecture.md](docs/architecture.md), [CLAUDE.md](CLAUDE.md).
+
+**V2** : les 3 recettes s'affichent en cartes ; on en choisit une pour voir le
+détail, ajuster les quantités avec **+ / −** (recalcul Python instantané) et
+demander l'avis du coach sur les modifications (1 appel LLM, à la demande).
 
 > ⚠️ **Données provisoires.** Le fichier Ciqual n'est pas encore intégré.
 > Les valeurs de `data/foods_provisional.csv` sont des **approximations**
@@ -50,6 +54,8 @@ saisie → validation Pydantic → LLM (3 recettes, sans macros)
 | `app/services/checker.py` | Cible ±5 %, ingrédients autorisés |
 | `app/llm.py` | Appel OpenAI (sortie structurée) + `FakeRecipeGenerator` |
 | `app/pipeline.py` | `generer_repas` : orchestration et boucle de correction |
+| `app/services/portions.py` | V2 : pas des boutons + / − (`data/food_steps.csv`) |
+| `app/adjustment.py` | V2 : ajustement d'un ingrédient + recalcul, analyse LLM |
 | `frontend/streamlit_app.py` | Interface, sans logique métier |
 
 Règles clés :
@@ -76,6 +82,17 @@ Règles clés :
     → 3/3 dans la cible (700, 705, 706 kcal), 1 seul appel LLM.
     À refaire avec Ciqual pour valider le critère.
 
+## État d'avancement (V2)
+
+- [x] Détail des macros par ingrédient (bouton)
+- [x] SPEC V2
+- [x] Cartes des 3 recettes, sélection, retour
+- [x] Pas par aliment + recalcul Python (`MealResult.demande`)
+- [x] Boutons + / −, réinitialiser
+- [x] Bouton « Analyser mes modifications » (sortie `AdjustmentReview` validée)
+- [ ] Tester l'analyse avec le vrai LLM
+- [ ] Cible de protéines (équilibre des macros)
+
 ## Limites connues
 
 - Valeurs nutritionnelles approximatives tant que Ciqual n'est pas intégré.
@@ -89,3 +106,6 @@ Règles clés :
 - Le champ `affichage` est du texte libre du LLM et peut être approximatif
   (ex. « 15 g (≈1,5 c. à soupe) d'huile » pour ≈1 c. à soupe). Les calculs
   utilisent uniquement `grammes`, donc sans impact sur les macros.
+- Les pas de `data/food_steps.csv` sont des ordres de grandeur de cuisine
+  (dont 50 g pour un œuf, à confirmer). Après un + / −, l'affichage devient
+  le nom de l'aliment (ou « 3 œuf(s) ») au lieu du texte du LLM.

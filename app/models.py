@@ -101,6 +101,16 @@ class RecipeSet(BaseModel):
     recettes: list[Recipe] = Field(min_length=3, max_length=3)
 
 
+class AdjustmentReview(BaseModel):
+    """LLM opinion on a recipe whose quantities the user changed (V2). NO macros."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    avis: NonEmptyStr  # overall opinion, e.g. "4 œufs pour 2, l'omelette sera dense"
+    alertes: list[NonEmptyStr]  # required, but may be empty
+    etapes: list[NonEmptyStr] = Field(min_length=1)  # steps adapted to the new quantities
+
+
 # --- C. Final output (after Python computation) -------------------------------
 class Macros(BaseModel):
     """Nutritional values, computed by Python only."""
