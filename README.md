@@ -11,6 +11,19 @@ Projet d'apprentissage. Références : [SPEC.md](SPEC.md), [SPEC_V2.md](SPEC_V2.
 détail, ajuster les quantités avec **+ / −** (recalcul Python instantané) et
 demander l'avis du coach sur les modifications (1 appel LLM, à la demande).
 
+## Pourquoi ce projet
+
+### Problème
+Je perds du temps à décider quoi cuisiner et à tester des recettes. Je ne suis pas un bon cuisinier et je ne sais pas rattraper une erreur (trop d'un ingrédient).
+
+### Utilisateur
+Toute personne qui cuisine et veut gagner du temps tout en suivant son régime.
+
+### Risques et parades
+- Le LLM invente des valeurs : il ne fournit que des quantités.
+- Le LLM utilise des ingrédients absents de la liste : vérification de la recette contre la liste.
+- Input absurde : validation et message d'erreur clair.
+
 > ⚠️ **Données provisoires.** Le fichier Ciqual n'est pas encore intégré.
 > Les valeurs de `data/foods_provisional.csv` sont des **approximations**
 > pour 100 g d'aliment cru, pas des valeurs officielles.
