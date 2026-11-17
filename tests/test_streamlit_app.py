@@ -84,3 +84,29 @@ def test_open_card_then_toggle_detail_then_go_back() -> None:
     assert not app.exception
     assert "150 g de poulet (150 g)" not in _all_markdown(app)
     assert "⚠️ 330 kcal / pers" in _all_markdown(app)
+
+
+def test_plus_minus_recompute_and_reset() -> None:
+    app = _app_with_result()
+    app.button(key="open_0").click().run()
+    assert app.button(key="qty_0_0_-1").disabled is False
+
+    app.button(key="qty_0_0_1").click().run()  # poulet: +25 g (step of "blanc de poulet")
+    assert not app.exception
+    assert "poulet (175 g)" in _all_markdown(app)
+    assert any("Quantités modifiées" in i.value for i in app.info)
+
+    app.button(key="reset_0").click().run()
+    assert not app.exception
+    assert "150 g de poulet (150 g)" in _all_markdown(app)
+    assert not any("Quantités modifiées" in i.value for i in app.info)
+
+
+def test_adjusted_recipe_is_shown_on_the_card() -> None:
+    app = _app_with_result()
+    app.button(key="open_0").click().run()
+    app.button(key="qty_0_0_1").click().run()
+    back = next(b for b in app.button if b.label == "← Retour aux 3 plats")
+    back.click().run()
+    # 175 g of blanc de poulet at 110 kcal/100 g (provisional table) = 192.5 kcal, 1 person
+    assert "192 kcal / pers" in _all_markdown(app)

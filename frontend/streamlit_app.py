@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import streamlit as st  # noqa: E402
 from pydantic import ValidationError  # noqa: E402
 
+from app.adjustment import adjust_ingredient, can_adjust  # noqa: E402
 from app.llm import LLMOutputError, LLMServiceError, OpenAIRecipeGenerator  # noqa: E402
 from app.models import (  # noqa: E402
     MAX_CALORIES,
@@ -30,6 +31,7 @@ logging.basicConfig(level=logging.INFO)
 DEFAULT_INGREDIENTS = "poulet, épinards, tomates, riz, pommes de terre"
 RESULT_KEY = "result"  # st.session_state key: keeps the last result across reruns
 SELECTED_KEY = "selected"  # index of the recipe opened in the detail view (absent = cards)
+ADJUSTED_KEY = "adjusted"  # {recipe index: adjusted FinalRecipe}; originals stay in the result
 CARD_INGREDIENTS = 3  # ingredients previewed on a card
 
 
@@ -51,6 +53,31 @@ def format_ingredient_line(
     )
 
 
+def current_recipe(result: MealResult, index: int) -> FinalRecipe:
+    """The adjusted version if the user clicked + / -, else the original."""
+    return st.session_state.get(ADJUSTED_KEY, {}).get(index, result.recettes[index])
+
+
+def change_quantity(recipe_index: int, ingredient_index: int, direction: int) -> None:
+    """Button callback: one step on one ingredient, recomputed by app/ (no LLM)."""
+    result: MealResult = st.session_state[RESULT_KEY]
+    recipe = current_recipe(result, recipe_index)
+    adjusted = adjust_ingredient(recipe, ingredient_index, direction, result.demande)
+    st.session_state.setdefault(ADJUSTED_KEY, {})[recipe_index] = adjusted
+
+
+def reset_recipe(recipe_index: int) -> None:
+    """Button callback: back to the LLM's original quantities."""
+    st.session_state.get(ADJUSTED_KEY, {}).pop(recipe_index, None)
+
+
+def render_quantity_buttons(recipe: FinalRecipe, recipe_index: int, i: int, columns: list) -> None:
+    for column, label, direction in ((columns[0], "−", -1), (columns[1], "+", 1)):
+        column.button(label, key=f"qty_{recipe_index}_{i}_{direction}",
+                      on_click=change_quantity, args=(recipe_index, i, direction),
+                      disabled=not can_adjust(recipe, i, direction))
+
+
 def render_ingredients(recipe: FinalRecipe, index: int) -> None:
     # A unique key per recipe: Streamlit rejects identical widgets.
     show_detail = st.toggle("Voir le détail nutritionnel", key=f"detail_{index}")
@@ -60,7 +87,10 @@ def render_ingredients(recipe: FinalRecipe, index: int) -> None:
     st.markdown(header)
     # macros_par_ingredient is built in the same order as ingredients (see nutrition_calculator).
     pairs = zip(recipe.ingredients, recipe.macros_par_ingredient, strict=True)
-    st.markdown("\n".join(format_ingredient_line(i, m, show_detail) for i, m in pairs))
+    for i, (ingredient, macros) in enumerate(pairs):
+        text, minus, plus = st.columns([10, 1, 1], vertical_alignment="center")
+        text.markdown(format_ingredient_line(ingredient, macros, show_detail))
+        render_quantity_buttons(recipe, index, i, [minus, plus])
 
 
 def render_recipe(recipe: FinalRecipe, index: int) -> None:
@@ -73,6 +103,10 @@ def render_recipe(recipe: FinalRecipe, index: int) -> None:
         st.warning(f"Hors cible : {status_text}")
     if recipe.avertissement:
         st.warning(recipe.avertissement)
+    if index in st.session_state.get(ADJUSTED_KEY, {}):
+        notice, reset = st.columns([3, 1], vertical_alignment="center")
+        notice.info("Quantités modifiées : macros recalculées par Python.")
+        reset.button("Réinitialiser", key=f"reset_{index}", on_click=reset_recipe, args=(index,))
 
     cols = st.columns(4)
     cols[0].metric("Calories", f"{per_person.kcal:.0f} kcal")
@@ -132,10 +166,10 @@ def render_result(result: MealResult) -> None:
         return
     selected = st.session_state.get(SELECTED_KEY)
     if selected is None or selected >= len(result.recettes):
-        render_cards(result.recettes)
+        render_cards([current_recipe(result, i) for i in range(len(result.recettes))])
     else:
         st.button("← Retour aux 3 plats", on_click=select_recipe, args=(None,))
-        render_recipe(result.recettes[selected], selected)
+        render_recipe(current_recipe(result, selected), selected)
     st.caption(f"Appels LLM pour cette demande : {result.nb_appels_llm}")
 
 
@@ -162,7 +196,7 @@ def main() -> None:
 
 def handle_submit(text: str, people: int, kcal: int) -> None:
     """Validate, call the pipeline, store the result. The old state is cleared first."""
-    for key in (RESULT_KEY, SELECTED_KEY):
+    for key in (RESULT_KEY, SELECTED_KEY, ADJUSTED_KEY):
         st.session_state.pop(key, None)
     try:
         request = MealRequest(ingredients=split_ingredients(text), nb_personnes=people,

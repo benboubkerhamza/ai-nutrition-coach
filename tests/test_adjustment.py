@@ -5,7 +5,13 @@ Round values: blanc de poulet 100 kcal/100 g, riz blanc 400, œuf 140.
 
 import pytest
 
-from app.adjustment import adjust_ingredient, can_change, display_text, next_quantity
+from app.adjustment import (
+    adjust_ingredient,
+    can_adjust,
+    can_change,
+    display_text,
+    next_quantity,
+)
 from app.models import MAX_GRAMS, FinalRecipe, Food, Macros, MealRequest, Recipe
 from app.pipeline import build_final_recipe
 from app.services.food_database import FoodDatabase
@@ -115,3 +121,9 @@ def test_blocked_click_returns_the_same_recipe() -> None:
 def test_old_warning_is_cleared_after_adjustment() -> None:
     before = final_recipe().model_copy(update={"avertissement": "Objectif non atteint"})
     assert adjust_ingredient(before, 1, -1, REQUEST, DB, STEPS).avertissement is None
+
+
+def test_can_adjust_uses_the_ingredient_step() -> None:
+    recipe = final_recipe(chicken=25, egg=100)
+    assert can_adjust(recipe, 0, -1, DB, STEPS) is False  # chicken already at one step
+    assert can_adjust(recipe, 2, -1, DB, STEPS) is True  # 2 eggs -> 1 egg

@@ -35,6 +35,20 @@ def display_text(name: str, grams: float, step: PortionStep) -> str:
     return f"{round(grams / step.grams, 1):g} {step.unit}"
 
 
+def can_adjust(
+    recipe: FinalRecipe,
+    index: int,
+    direction: Direction,
+    db: FoodDatabase | None = None,
+    steps: dict[str, PortionStep] | None = None,
+) -> bool:
+    """Would a click on + / - change ingredient n° index? (False = disable the button)."""
+    db = db or get_default_database()
+    steps = steps if steps is not None else get_default_steps()
+    ingredient = recipe.ingredients[index]
+    return can_change(ingredient.grammes, find_step(ingredient.nom, steps, db).grams, direction)
+
+
 def adjust_ingredient(
     recipe: FinalRecipe,
     index: int,
