@@ -75,7 +75,8 @@ Ce n'est pas un agent ni un appel LLM « juge » : les chiffres sont jugés par 
 | Riche en protéines | privilégie les sources de protéines | protéines ≥ 25 %, lipides ≤ 40 % |
 | Gourmand | plat généreux et réconfortant | aucun (seules les kcal comptent) |
 
-- Part d'un macronutriment = ses kcal / (4 × protéines + 4 × glucides + 9 × lipides).
+- Part d'un macronutriment = ses kcal / (4 × protéines + 4 × glucides + 9 × lipides),
+  arrondie au pour cent : la même valeur sert à comparer et à afficher.
 - Seuils « Équilibré » : repères ANSES 2016 pour l'adulte (protéines 10-20 % vérifié
   sur anses.fr ; glucides 40-55 % et lipides 35-40 % lus dans une source secondaire,
   **à confirmer**). Ce sont des repères **journaliers** appliqués à un repas : approximation.

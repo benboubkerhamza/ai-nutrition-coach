@@ -79,3 +79,12 @@ def test_feedback_names_objective_and_problems() -> None:
 def test_feedback_is_empty_when_met() -> None:
     check = check_objective(QUARTER_HALF_QUARTER, "proteine")
     assert objective_feedback(check, "proteine") == ""
+
+
+def test_message_never_contradicts_the_limit() -> None:
+    # Real-LLM case: protein 20.3 % was refused while displayed as "20 %, vise au plus 20 %".
+    # P 20.3 %, G 54.7 %, L 25 %  -> rounded 20 / 55 / 25: accepted.
+    assert check_objective(macros(20.3, 54.7, 25 / 9 * 4), "equilibre").met is True
+    # P 20.6 % -> rounded 21 %: refused, and the message shows 21 %.
+    check = check_objective(macros(20.6, 54.4, 25 / 9 * 4), "equilibre")
+    assert check.problems == ["Protéines : 21 % des calories, vise au plus 20 %."]

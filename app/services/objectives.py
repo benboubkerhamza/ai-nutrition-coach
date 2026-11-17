@@ -15,9 +15,10 @@ from dataclasses import dataclass
 from app.models import Macros, Objective
 
 KCAL_PER_GRAM = {"proteines": 4, "glucides": 4, "lipides": 9}
-# Shares are compared rounded to 0.1 %: float division can give 55.00000000000001
-# for an exact 55 %, which would wrongly fail a "≤ 55 %" limit.
-SHARE_DECIMALS = 1
+# Shares are compared AND displayed rounded to the whole percent, so the check always
+# matches the message (never "20 %, vise au plus 20 %"). It also absorbs float noise
+# (55.00000000000001 for an exact 55 %). Thresholds are approximate anyway.
+SHARE_DECIMALS = 0
 NUTRIENT_LABELS = {"proteines": "Protéines", "glucides": "Glucides", "lipides": "Lipides"}
 
 
@@ -86,11 +87,12 @@ def check_objective(macros: Macros, objective: Objective) -> ObjectiveCheck:
 
 def _range_problem(name: str, share: float, allowed: ShareRange) -> str | None:
     label = NUTRIENT_LABELS[name]
-    share = round(share, SHARE_DECIMALS)
+    share = round(share, SHARE_DECIMALS)  # the SAME value is compared and displayed
+    shown = f"{share:.{SHARE_DECIMALS}f}"
     if allowed.low is not None and share < allowed.low:
-        return f"{label} : {share:.0f} % des calories, vise au moins {allowed.low:g} %."
+        return f"{label} : {shown} % des calories, vise au moins {allowed.low:g} %."
     if allowed.high is not None and share > allowed.high:
-        return f"{label} : {share:.0f} % des calories, vise au plus {allowed.high:g} %."
+        return f"{label} : {shown} % des calories, vise au plus {allowed.high:g} %."
     return None
 
 
