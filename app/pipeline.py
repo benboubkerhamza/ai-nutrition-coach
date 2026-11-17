@@ -61,7 +61,7 @@ def generer_repas(
     calls = llm.call_count - calls_before
     logger.info("Appels LLM pour cette demande : %d (maximum %d)", calls, MAX_LLM_CALLS)
     is_provisional = any(food.is_provisional for food in catalog)
-    return MealResult(recettes=finals, messages=messages, nb_appels_llm=calls,
+    return MealResult(demande=request, recettes=finals, messages=messages, nb_appels_llm=calls,
                       donnees_provisoires=is_provisional)
 
 
@@ -131,8 +131,15 @@ def evaluate_recipe(recipe: Recipe, request: MealRequest, db: FoodDatabase) -> E
     if problems:
         return Evaluation(final=None, feedback=" ".join(problems))
 
+    final = build_final_recipe(recipe, nutrition, request)
+    feedback = None if final.statut == "dans_la_cible" else calorie_feedback(nutrition, request)
+    return Evaluation(final=final, feedback=feedback)
+
+
+def build_final_recipe(recipe: Recipe, nutrition: RecipeNutrition, request: MealRequest) -> FinalRecipe:
+    """Recipe + Python-computed macros + target check. Shared with app/adjustment.py."""
     check = check_calories(nutrition.per_person.kcal, request.calories_par_personne)
-    final = FinalRecipe(
+    return FinalRecipe(
         **recipe.model_dump(),
         macros_total=nutrition.total,
         macros_par_personne=nutrition.per_person,
@@ -140,8 +147,6 @@ def evaluate_recipe(recipe: Recipe, request: MealRequest, db: FoodDatabase) -> E
         statut=check.status,
         ecart_pourcent=check.gap_percent,
     )
-    feedback = None if check.status == "dans_la_cible" else calorie_feedback(nutrition, request)
-    return Evaluation(final=final, feedback=feedback)
 
 
 def calorie_feedback(nutrition: RecipeNutrition, request: MealRequest) -> str:

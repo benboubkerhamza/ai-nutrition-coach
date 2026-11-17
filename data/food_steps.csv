@@ -1,0 +1,29 @@
+# Pas des boutons + / - : quantite CRUE ajoutee ou retiree par clic.
+# Ordres de grandeur de cuisine (pas des valeurs nutritionnelles), a ajuster.
+# Fichier separe de la table nutritionnelle : il survit au passage a Ciqual.
+# unite (optionnelle) : affichage en nombre d'unites au lieu de grammes.
+# oeuf : 50 g = partie comestible approximative d'un oeuf moyen, a confirmer.
+nom,pas_grammes,unite
+blanc de poulet,25,
+bœuf haché 5 %,25,
+saumon,25,
+œuf,50,œuf(s)
+riz blanc,25,
+pâtes,25,
+pomme de terre,50,
+lentille,25,
+pois chiche,25,
+épinard,25,
+tomate,50,
+carotte,25,
+oignon,25,
+courgette,50,
+brocoli,25,
+lait demi-écrémé,50,
+emmental,10,
+beurre,5,
+huile d'olive,5,
+sel,1,
+eau,50,
+poivre,1,
+épices,1,

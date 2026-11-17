@@ -173,3 +173,9 @@ def test_llm_calls_are_logged(caplog: pytest.LogCaptureFixture) -> None:
 
 def test_max_llm_calls_value() -> None:
     assert MAX_LLM_CALLS == 14  # (1 + 3 * 2) * 2
+
+
+def test_result_keeps_the_request_for_later_recompute() -> None:
+    req = request(kcal=700, people=2)
+    fake = FakeRecipeGenerator(RecipeSet(recettes=[recipe("A"), recipe("B"), recipe("C")]))
+    assert run(fake, req).demande == req

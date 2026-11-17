@@ -4,7 +4,14 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from app.models import FinalRecipe, IngredientMacros, Macros, MealResult, RecipeIngredient
+from app.models import (
+    FinalRecipe,
+    IngredientMacros,
+    Macros,
+    MealRequest,
+    MealResult,
+    RecipeIngredient,
+)
 
 APP_FILE = str(Path(__file__).resolve().parents[1] / "frontend" / "streamlit_app.py")
 TIMEOUT_S = 10  # the first run imports streamlit/pandas/openai: 3 s (default) can be too short
@@ -24,7 +31,9 @@ def _stored_result() -> MealResult:
         statut="hors_cible",
         ecart_pourcent=-52.9,
     )
-    return MealResult(recettes=[recipe], messages=[], nb_appels_llm=1, donnees_provisoires=True)
+    request = MealRequest(ingredients=["poulet"], nb_personnes=1, calories_par_personne=700)
+    return MealResult(demande=request, recettes=[recipe], messages=[], nb_appels_llm=1,
+                      donnees_provisoires=True)
 
 
 def _all_markdown(app: AppTest) -> str:

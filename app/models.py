@@ -146,6 +146,7 @@ class FinalRecipe(Recipe):
 class MealResult(BaseModel):
     """Everything returned for one user request."""
 
+    demande: MealRequest  # the request these recipes were computed for (needed to recompute)
     recettes: list[FinalRecipe]
     messages: list[str]  # user-facing notes (warnings, ignored ingredients...)
     nb_appels_llm: int = Field(ge=0)
