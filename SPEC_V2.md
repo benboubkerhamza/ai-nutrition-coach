@@ -63,12 +63,47 @@ Pas de description générée par le LLM en V2 (changerait le contrat `Recipe`).
 - Erreurs : mêmes règles qu'en V1 (1 nouvel essai si format invalide,
   message clair si erreur API).
 
+## Objectif nutritionnel (V2.1)
+
+L'utilisateur choisit un objectif en plus des calories. Le principe reste celui des kcal :
+**le prompt oriente, Python mesure, la boucle de correction corrige.**
+Ce n'est pas un agent ni un appel LLM « juge » : les chiffres sont jugés par Python.
+
+| Objectif | Consigne au LLM | Critère Python (% des calories du plat) |
+|---|---|---|
+| Équilibré (défaut) | assiette variée, légumes, féculents modérés | protéines 10-20 %, glucides 40-55 %, lipides ≤ 40 % |
+| Riche en protéines | privilégie les sources de protéines | protéines ≥ 25 %, lipides ≤ 40 % |
+| Gourmand | plat généreux et réconfortant | aucun (seules les kcal comptent) |
+
+- Part d'un macronutriment = ses kcal / (4 × protéines + 4 × glucides + 9 × lipides).
+- Seuils « Équilibré » : repères ANSES 2016 pour l'adulte (protéines 10-20 % vérifié
+  sur anses.fr ; glucides 40-55 % et lipides 35-40 % lus dans une source secondaire,
+  **à confirmer**). Ce sont des repères **journaliers** appliqués à un repas : approximation.
+  Le minimum de lipides (35 %) n'est pas imposé, pour ne pas pousser à ajouter de l'huile.
+- Seuil « Riche en protéines » (25 %) : choix du projet, au-dessus du repère de 20 %.
+- Tous les seuils sont des constantes à un seul endroit (`app/services/objectives.py`).
+- Le catalogue envoyé au LLM donne aussi protéines, glucides et lipides pour 100 g
+  (indicatifs), sinon il ne peut pas viser un objectif de protéines.
+
+Règles :
+- Une recette est acceptée si **kcal dans la cible ET objectif atteint**.
+- Sinon, le message de correction contient les deux problèmes (kcal d'abord).
+- Après 3 essais : meilleure version (kcal dans la cible d'abord, puis objectif,
+  puis plus petit écart) avec un avertissement.
+- Sortie finale : `objectif_atteint` (booléen) et `ecarts_objectif` (messages en français).
+- Les + / − recalculent aussi l'objectif ; l'analyse LLM reçoit l'objectif choisi.
+- Affichage : badge « 🎯 Objectif atteint » / « Objectif non atteint » sur les cartes
+  et le détail, avec les écarts.
+
+Tests minimum : parts en %, chaque objectif (atteint / non atteint), message de
+correction combiné, boucle de correction sur l'objectif avec le faux LLM.
+
 ## Règles inchangées
 Le LLM propose, Python calcule. Logique métier dans `app/`, jamais dans Streamlit.
 Toute sortie du LLM est validée par Pydantic.
 
 ## Hors périmètre V2 (pour l'instant)
-Ajout ou suppression d'ingrédients, cible de protéines, restes déjà cuits,
+Ajout ou suppression d'ingrédients, restes déjà cuits, objectif « Léger »,
 description LLM sur les cartes, API, déploiement.
 
 ## Tests minimum
