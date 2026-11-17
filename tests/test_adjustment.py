@@ -156,3 +156,23 @@ def test_review_refuses_different_ingredients() -> None:
     with pytest.raises(ValueError):
         review_adjustment(fake, REQUEST, final_recipe(), other)
     assert fake.call_count == 0
+
+
+def test_adjustment_recomputes_the_objective() -> None:
+    protein_request = REQUEST.model_copy(update={"objectif": "proteine"})
+    db = FoodDatabase([
+        Food(name="blanc de poulet", per_100g=Macros(kcal=100, proteines=25, glucides=0, lipides=0),
+             is_provisional=True),
+        Food(name="riz blanc", per_100g=Macros(kcal=400, proteines=0, glucides=100, lipides=0),
+             is_provisional=True),
+        make_food("œuf", 140),
+    ], {})
+    recipe = Recipe(nom="R", etapes=["Cuire."], bonnes_pratiques=[], ingredients=[
+        {"nom": "blanc de poulet", "grammes": 50, "affichage": "50 g"},
+        {"nom": "riz blanc", "grammes": 50, "affichage": "50 g"},
+    ])
+    nutrition = compute_recipe_nutrition(recipe, 2, db.find)
+    before = build_final_recipe(recipe, nutrition, protein_request)  # protein 50/(50+200) = 20 %
+    assert before.objectif_atteint is False
+    after = adjust_ingredient(before, 0, +1, protein_request, db, STEPS)  # 75/(75+200) = 27 %
+    assert after.objectif_atteint is True and after.ecarts_objectif == []

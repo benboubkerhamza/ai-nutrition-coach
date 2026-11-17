@@ -9,7 +9,7 @@ import logging
 import pytest
 
 from app.llm import FakeRecipeGenerator, LLMOutputError
-from app.models import Food, Macros, MealRequest, Recipe, RecipeSet
+from app.models import Food, Macros, MealRequest, Objective, Recipe, RecipeSet
 from app.pipeline import MAX_LLM_CALLS, NoUsableIngredientError, generer_repas
 from app.services.food_database import FoodDatabase
 
@@ -27,9 +27,11 @@ DB = FoodDatabase(
 USER = ["poulet", "riz"]
 
 
-def request(kcal: int = 700, people: int = 1, ingredients: list[str] | None = None) -> MealRequest:
+def request(kcal: int = 700, people: int = 1, ingredients: list[str] | None = None,
+            objectif: Objective = "gourmand") -> MealRequest:
+    """'gourmand' has no macro criterion: most tests here are about calories only."""
     return MealRequest(ingredients=ingredients or USER, nb_personnes=people,
-                       calories_par_personne=kcal)
+                       calories_par_personne=kcal, objectif=objectif)
 
 
 def recipe(name: str = "R", chicken: float = 200, rice: float = 100, **extra: float) -> Recipe:
@@ -179,3 +181,63 @@ def test_result_keeps_the_request_for_later_recompute() -> None:
     req = request(kcal=700, people=2)
     fake = FakeRecipeGenerator(RecipeSet(recettes=[recipe("A"), recipe("B"), recipe("C")]))
     assert run(fake, req).demande == req
+
+
+# --- V2.1: nutritional objective ----------------------------------------------
+# Chicken: 100 kcal/100 g, all from protein (25 g). Rice: 400 kcal/100 g, all from carbs.
+# So protein share = chicken grams / (chicken grams + 4 * rice grams).
+OBJ_DB = FoodDatabase(
+    [Food(name="blanc de poulet", per_100g=Macros(kcal=100, proteines=25, glucides=0, lipides=0),
+          is_provisional=True),
+     Food(name="riz blanc", per_100g=Macros(kcal=400, proteines=0, glucides=100, lipides=0),
+          is_provisional=True)],
+    {"poulet": "blanc de poulet", "riz": "riz blanc"},
+)
+PROTEIN = request(objectif="proteine")
+
+
+def obj_recipe(chicken: float, rice: float) -> Recipe:
+    grams = {"blanc de poulet": chicken, "riz blanc": rice}
+    return Recipe(nom="R", etapes=["Cuire."], bonnes_pratiques=[],
+                  ingredients=[{"nom": n, "grammes": g, "affichage": f"{g} g"} for n, g in grams.items()])
+
+
+def test_objective_failure_triggers_a_correction() -> None:
+    rice_heavy = obj_recipe(chicken=100, rice=150)  # 700 kcal, protein 14 %
+    protein_rich = obj_recipe(chicken=300, rice=100)  # 700 kcal, protein 43 %
+    fake = FakeRecipeGenerator(RecipeSet(recettes=[rice_heavy] * 3), fixes=[protein_rich] * 3)
+    result = generer_repas(PROTEIN, fake, OBJ_DB)
+    assert all(r.objectif_atteint and r.statut == "dans_la_cible" for r in result.recettes)
+    assert result.nb_appels_llm == 4  # 1 generation + 1 fix per recipe
+    assert fake.feedbacks[0] == ("Objectif « Riche en protéines » non atteint : Protéines : 14 % "
+                                 "des calories, vise au moins 25 %. Ajuste les quantités en gardant "
+                                 "les mêmes calories totales.")
+
+
+def test_feedback_lists_calories_first_then_objective() -> None:
+    too_much_rice = obj_recipe(chicken=100, rice=200)  # 900 kcal, protein 11 %
+    fake = FakeRecipeGenerator(RecipeSet(recettes=[too_much_rice] * 3))
+    generer_repas(PROTEIN, fake, OBJ_DB)
+    first = fake.feedbacks[0]
+    assert first.startswith("Tu es à 900 kcal par personne")
+    assert first.index("kcal par personne") < first.index("Objectif « Riche en protéines »")
+
+
+def test_warning_when_only_the_objective_is_missed() -> None:
+    rice_heavy = obj_recipe(chicken=100, rice=150)
+    fake = FakeRecipeGenerator(RecipeSet(recettes=[rice_heavy] * 3))
+    best = generer_repas(PROTEIN, fake, OBJ_DB).recettes[0]
+    assert best.statut == "dans_la_cible" and best.objectif_atteint is False
+    assert best.ecarts_objectif == ["Protéines : 14 % des calories, vise au moins 25 %."]
+    assert best.avertissement == ("Objectif « Riche en protéines » non atteint. "
+                                  "Meilleure version proposée.")
+
+
+def test_best_version_prefers_objective_met_when_both_miss_calories() -> None:
+    missed = obj_recipe(chicken=150, rice=150)  # 750 kcal (+7.1 %), protein 20 % -> fails
+    met = obj_recipe(chicken=360, rice=100)  # 760 kcal (+8.6 %), protein 47 % -> met
+    fake = FakeRecipeGenerator(RecipeSet(recettes=[missed] * 3), fixes=[met, missed] * 3)
+    best = generer_repas(PROTEIN, fake, OBJ_DB).recettes[0]
+    assert best.objectif_atteint is True
+    assert best.macros_par_personne.kcal == pytest.approx(760)
+    assert best.avertissement is not None and "Calories non atteintes : 760 kcal" in best.avertissement

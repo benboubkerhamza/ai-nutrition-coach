@@ -73,7 +73,8 @@ def test_generation_prompt_contains_targets_and_catalog() -> None:
     assert "exactement 3 recettes" in prompt
     assert "700 kcal par personne" in prompt
     assert "1400 kcal" in prompt  # 700 * 2 people
-    assert "- blanc de poulet : 110 kcal / 100 g cru" in prompt
+    assert "- blanc de poulet : 110 kcal, protéines 23 g, glucides 0 g, lipides 1.8 g / 100 g cru" in prompt
+    assert "Objectif nutritionnel : assiette équilibrée" in prompt  # default objective
 
 
 def test_fix_prompt_contains_feedback_and_recipe() -> None:
@@ -165,6 +166,7 @@ def test_review_prompt_shows_before_after_and_python_macros() -> None:
     assert "- blanc de poulet : 300 g -> 325 g" in prompt
     assert "360 kcal, protéines 69 g" in prompt
     assert "ne pas recalculer" in prompt
+    assert "Objectif nutritionnel : assiette équilibrée" in prompt
     assert "1. Cuire." in prompt
 
 

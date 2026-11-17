@@ -21,6 +21,7 @@ from app.services.nutrition_calculator import (
     UnknownIngredientError,
     compute_recipe_nutrition,
 )
+from app.services.objectives import RULES, check_objective, objective_feedback
 
 logger = logging.getLogger(__name__)
 
@@ -132,13 +133,13 @@ def evaluate_recipe(recipe: Recipe, request: MealRequest, db: FoodDatabase) -> E
         return Evaluation(final=None, feedback=" ".join(problems))
 
     final = build_final_recipe(recipe, nutrition, request)
-    feedback = None if final.statut == "dans_la_cible" else calorie_feedback(nutrition, request)
-    return Evaluation(final=final, feedback=feedback)
+    return Evaluation(final=final, feedback=recipe_feedback(final, nutrition, request))
 
 
 def build_final_recipe(recipe: Recipe, nutrition: RecipeNutrition, request: MealRequest) -> FinalRecipe:
-    """Recipe + Python-computed macros + target check. Shared with app/adjustment.py."""
+    """Recipe + Python-computed macros + calorie and objective checks. Shared with adjustment.py."""
     check = check_calories(nutrition.per_person.kcal, request.calories_par_personne)
+    objective = check_objective(nutrition.per_person, request.objectif)
     return FinalRecipe(
         **recipe.model_dump(),
         macros_total=nutrition.total,
@@ -146,7 +147,20 @@ def build_final_recipe(recipe: Recipe, nutrition: RecipeNutrition, request: Meal
         macros_par_ingredient=nutrition.per_ingredient,
         statut=check.status,
         ecart_pourcent=check.gap_percent,
+        objectif_atteint=objective.met,
+        ecarts_objectif=objective.problems,
     )
+
+
+def recipe_feedback(final: FinalRecipe, nutrition: RecipeNutrition, request: MealRequest) -> str | None:
+    """Correction message: calories first, then objective. None = recipe accepted."""
+    parts: list[str] = []
+    if final.statut != "dans_la_cible":
+        parts.append(calorie_feedback(nutrition, request))
+    if not final.objectif_atteint:
+        check = check_objective(nutrition.per_person, request.objectif)
+        parts.append(objective_feedback(check, request.objectif))
+    return " ".join(parts) or None
 
 
 def calorie_feedback(nutrition: RecipeNutrition, request: MealRequest) -> str:
@@ -161,17 +175,27 @@ def calorie_feedback(nutrition: RecipeNutrition, request: MealRequest) -> str:
             f"(entre {low:.0f} et {high:.0f}). {action} : {main}.")
 
 
+def _rank(recipe: FinalRecipe) -> tuple[bool, bool, float]:
+    """Lower is better: calories in target first, then objective met, then smallest gap."""
+    return (recipe.statut != "dans_la_cible", not recipe.objectif_atteint,
+            abs(recipe.ecart_pourcent))
+
+
 def _closest(best: FinalRecipe | None, candidate: FinalRecipe | None) -> FinalRecipe | None:
     if candidate is None:
         return best
-    if best is None or abs(candidate.ecart_pourcent) < abs(best.ecart_pourcent):
+    if best is None or _rank(candidate) < _rank(best):
         return candidate
     return best
 
 
 def _with_warning(recipe: FinalRecipe, request: MealRequest) -> FinalRecipe:
-    kcal = recipe.macros_par_personne.kcal
-    message = (f"Objectif non atteint : {kcal:.0f} kcal par personne au lieu de "
-               f"{request.calories_par_personne} (écart {recipe.ecart_pourcent:+.1f} %). "
-               "Meilleure version proposée.")
+    parts: list[str] = []
+    if recipe.statut != "dans_la_cible":
+        kcal = recipe.macros_par_personne.kcal
+        parts.append(f"Calories non atteintes : {kcal:.0f} kcal par personne au lieu de "
+                     f"{request.calories_par_personne} (écart {recipe.ecart_pourcent:+.1f} %).")
+    if not recipe.objectif_atteint:
+        parts.append(f"Objectif « {RULES[request.objectif].label} » non atteint.")
+    message = " ".join(parts) + " Meilleure version proposée."
     return recipe.model_copy(update={"avertissement": message})

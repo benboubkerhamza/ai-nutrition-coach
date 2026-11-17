@@ -13,6 +13,7 @@ from dotenv import load_dotenv
 from pydantic import BaseModel, ValidationError
 
 from app.models import AdjustmentReview, FinalRecipe, Food, MealRequest, Recipe, RecipeSet
+from app.services.objectives import RULES
 
 logger = logging.getLogger(__name__)
 
@@ -68,8 +69,19 @@ Réponds uniquement avec le JSON demandé."""
 
 
 def format_catalog(catalog: list[Food]) -> str:
-    """One line per allowed food: exact name and indicative kcal per 100 g raw."""
-    return "\n".join(f"- {food.name} : {food.per_100g.kcal:g} kcal / 100 g cru" for food in catalog)
+    """One line per allowed food: exact name and indicative values per 100 g raw."""
+    return "\n".join(_catalog_line(food) for food in catalog)
+
+
+def _catalog_line(food: Food) -> str:
+    m = food.per_100g
+    return (f"- {food.name} : {m.kcal:g} kcal, protéines {m.proteines:g} g, "
+            f"glucides {m.glucides:g} g, lipides {m.lipides:g} g / 100 g cru")
+
+
+def objective_line(request: MealRequest) -> str:
+    """The nutritional objective, as a hint for the LLM (Python checks it afterwards)."""
+    return f"Objectif nutritionnel : {RULES[request.objectif].prompt_hint}.\n"
 
 
 def build_generation_prompt(request: MealRequest, catalog: list[Food]) -> str:
@@ -79,7 +91,8 @@ def build_generation_prompt(request: MealRequest, catalog: list[Food]) -> str:
         f"Nombre de personnes : {request.nb_personnes}\n"
         f"Objectif : {request.calories_par_personne} kcal par personne, "
         f"soit environ {total} kcal pour la recette entière.\n"
-        "Catalogue autorisé (kcal indicatives pour choisir les quantités) :\n"
+        f"{objective_line(request)}"
+        "Catalogue autorisé (valeurs indicatives pour choisir les quantités) :\n"
         f"{format_catalog(catalog)}"
     )
 
@@ -89,7 +102,8 @@ def build_fix_prompt(request: MealRequest, recipe: Recipe, feedback: str, catalo
         "Corrige cette recette et renvoie-la complète.\n"
         f"Problème : {feedback}\n"
         f"Nombre de personnes : {request.nb_personnes}\n"
-        "Catalogue autorisé (kcal indicatives pour choisir les quantités) :\n"
+        f"{objective_line(request)}"
+        "Catalogue autorisé (valeurs indicatives pour choisir les quantités) :\n"
         f"{format_catalog(catalog)}\n"
         f"Recette actuelle :\n{recipe.model_dump_json()}"
     )
@@ -122,6 +136,7 @@ def build_review_prompt(request: MealRequest, original: Recipe, adjusted: FinalR
         f"Recette : {adjusted.nom}\n"
         f"Nombre de personnes : {request.nb_personnes}\n"
         f"Objectif : {request.calories_par_personne} kcal par personne\n"
+        f"{objective_line(request)}"
         "Quantités crues pour toutes les personnes (avant -> après) :\n"
         + "\n".join(lines) + "\n"
         f"Valeurs par personne après modification (calculées, ne pas recalculer) : "
