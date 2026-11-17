@@ -101,8 +101,12 @@ Règles strictes :
 - Les valeurs nutritionnelles fournies sont calculées par un programme : ne les recalcule
   pas, n'en invente aucune. Tu peux citer celles fournies.
 - Juge surtout la cuisine : faisabilité, texture, cuisson, proportions (ex. trop d'œufs).
-- "alertes" : problèmes concrets (cuisine ou équilibre), liste vide s'il n'y en a pas.
-- "etapes" : étapes complètes adaptées aux NOUVELLES quantités, sans ajouter d'ingrédient.
+- Sois bref : l'utilisateur lit sur un écran.
+- "avis" : 2 à 3 phrases maximum.
+- "alertes" : 3 maximum, les plus importantes, une phrase courte chacune ;
+  liste vide s'il n'y a pas de vrai problème.
+- "etapes" : 6 maximum, une phrase courte chacune, adaptées aux NOUVELLES quantités,
+  sans ajouter d'ingrédient. Ne les numérote pas (l'interface le fait).
 Réponds uniquement avec le JSON demandé."""
 
 
