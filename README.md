@@ -71,10 +71,21 @@ Règles clés :
 - [x] Interface Streamlit
 - [ ] Remplacer la table provisoire par Ciqual (seul `food_database.py` change)
 - [ ] Mesurer le critère de réussite V1 avec le vrai LLM (≥ 2 recettes sur 3 dans la cible)
+  - Mesure indicative sur la table provisoire (2026-11-17, `gpt-5-mini`) :
+    poulet, riz, brocoli, carotte, oignon ; 2 personnes ; 700 kcal/pers
+    → 3/3 dans la cible (700, 705, 706 kcal), 1 seul appel LLM.
+    À refaire avec Ciqual pour valider le critère.
 
 ## Limites connues
 
 - Valeurs nutritionnelles approximatives tant que Ciqual n'est pas intégré.
 - Correspondance des noms volontairement stricte (pas de recherche floue) :
   un ingrédient absent de la table est ignoré et signalé.
-- Les restes déjà cuits (exception de la SPEC) ne sont pas encore gérés.
+- Les restes déjà cuits (exception de la SPEC) ne sont pas gérés : reporté en V2.
+- Seules les calories sont visées : le LLM atteint la cible en chargeant les
+  féculents (ex. 300 g de riz pour 150 g de poulet à 2), d'où des recettes
+  pauvres en protéines (14 à 33 g/pers mesurés). Piste V2 : contrainte sur
+  les protéines ou l'équilibre des macros.
+- Le champ `affichage` est du texte libre du LLM et peut être approximatif
+  (ex. « 15 g (≈1,5 c. à soupe) d'huile » pour ≈1 c. à soupe). Les calculs
+  utilisent uniquement `grammes`, donc sans impact sur les macros.
