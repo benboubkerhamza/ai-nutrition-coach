@@ -21,6 +21,10 @@ MAX_GRAMS = 3000  # catches absurd LLM quantities
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
+# Nutritional objective (V2.1). Rules and thresholds live in app/services/objectives.py.
+Objective = Literal["equilibre", "proteine", "gourmand"]
+
+
 # --- A. User input ------------------------------------------------------------
 class MealRequest(BaseModel):
     """Validated user request. If this fails, the LLM is never called."""
@@ -30,6 +34,7 @@ class MealRequest(BaseModel):
     ingredients: list[NonEmptyStr] = Field(min_length=1, max_length=MAX_INGREDIENTS)
     nb_personnes: int = Field(ge=1, le=MAX_PEOPLE)
     calories_par_personne: int = Field(ge=MIN_CALORIES, le=MAX_CALORIES)
+    objectif: Objective = "equilibre"
 
     def calorie_warning(self) -> str | None:
         """Soft warning: the value is valid but unusual for a single meal."""
@@ -63,6 +68,8 @@ def _format_one_error(loc: tuple[int | str, ...], error_type: str) -> str:
         return f"Indique entre 1 et {MAX_INGREDIENTS} ingrédients."
     if field == "nb_personnes":
         return f"Le nombre de personnes doit être un entier entre 1 et {MAX_PEOPLE}."
+    if field == "objectif":
+        return "L'objectif doit être « équilibré », « riche en protéines » ou « gourmand »."
     if field == "calories_par_personne":
         return (
             "Les calories par personne doivent être un entier "
@@ -150,6 +157,8 @@ class FinalRecipe(Recipe):
     macros_par_ingredient: list[IngredientMacros]
     statut: TargetStatus
     ecart_pourcent: float  # signed: negative = below target
+    objectif_atteint: bool = True  # nutritional objective met (V2.1)
+    ecarts_objectif: list[str] = []  # French messages, e.g. "Protéines : 17 % des calories..."
     avertissement: str | None = None
 
 
