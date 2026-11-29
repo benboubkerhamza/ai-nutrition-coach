@@ -14,8 +14,8 @@ from app.services.objectives import (
 )
 
 
-def macros(p: float, g: float, l: float) -> Macros:
-    return Macros(kcal=4 * p + 4 * g + 9 * l, proteines=p, glucides=g, lipides=l)
+def macros(protein: float, carbs: float, fat: float) -> Macros:
+    return Macros(kcal=4 * protein + 4 * carbs + 9 * fat, proteines=protein, glucides=carbs, lipides=fat)
 
 
 # P 25 g = 100 kcal, G 50 g = 200 kcal, L 100/9 g = 100 kcal -> 25 % / 50 % / 25 %

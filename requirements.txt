@@ -1,5 +1,4 @@
 pydantic>=2.7,<3
-pytest>=8
 pandas>=2.2
 openai>=1.40
 python-dotenv>=1.0

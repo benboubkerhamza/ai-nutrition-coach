@@ -8,7 +8,7 @@ import logging
 from dataclasses import dataclass
 
 from app.llm import SCHEMA_ATTEMPTS, LLMOutputError, RecipeGenerator
-from app.models import Food, FinalRecipe, MealRequest, MealResult, Recipe
+from app.models import FinalRecipe, Food, MealRequest, MealResult, Recipe
 from app.services.checker import (
     BASE_PRODUCTS,
     TOLERANCE_PERCENT,

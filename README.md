@@ -33,7 +33,7 @@ Toute personne qui cuisine et veut gagner du temps tout en suivant son régime.
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # app + outils de dev (pytest, ruff)
 Copy-Item .env.example .env   # puis renseigner OPENAI_API_KEY dans .env
 ```
 
@@ -48,6 +48,7 @@ Variables du fichier `.env` (jamais commité) :
 
 ```powershell
 pytest                                   # tests (aucun appel API, faux LLM)
+ruff check .                             # lint (mêmes règles que la CI)
 streamlit run frontend/streamlit_app.py  # interface
 ```
 
@@ -108,6 +109,15 @@ Règles clés :
 - [x] V2.1 : objectif nutritionnel (Équilibré, Riche en protéines, Gourmand),
   vérifié en Python et intégré à la boucle de correction
 - [ ] Confirmer les seuils glucides / lipides sur le rapport ANSES 2016
+
+## État d'avancement (mise en production, voir SPEC_PROD.md)
+
+- [x] Étape 0 : spec, fusion `dev` → `main`, tag `v1.0.0`
+- [x] Étape 1 : CI GitHub Actions (ruff + pytest à chaque push et PR)
+- [ ] Étape 2 : dépendances figées, configuration, logs
+- [ ] Étape 3 : Docker
+- [ ] Étape 4 : déploiement
+- [ ] Étape 5 : suivi
 
 ## Limites connues
 

@@ -75,7 +75,7 @@ def load_foods(path: Path, is_provisional: bool) -> list[Food]:
 def load_synonyms(path: Path) -> dict[str, str]:
     """Read a CSV with columns alias, nom."""
     table = pd.read_csv(path, comment="#", encoding="utf-8")
-    return dict(zip(table["alias"], table["nom"]))
+    return dict(zip(table["alias"], table["nom"], strict=True))
 
 
 @lru_cache(maxsize=1)

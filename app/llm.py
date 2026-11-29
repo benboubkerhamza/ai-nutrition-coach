@@ -12,7 +12,14 @@ import openai
 from dotenv import load_dotenv
 from pydantic import BaseModel, ValidationError
 
-from app.models import AdjustmentReview, FinalRecipe, Food, MealRequest, Recipe, RecipeSet
+from app.models import (
+    AdjustmentReview,
+    FinalRecipe,
+    Food,
+    MealRequest,
+    Recipe,
+    RecipeSet,
+)
 from app.services.objectives import RULES
 
 logger = logging.getLogger(__name__)
@@ -178,7 +185,7 @@ class OpenAIRecipeGenerator:
         self.call_count = 0
 
     @classmethod
-    def from_env(cls) -> "OpenAIRecipeGenerator":
+    def from_env(cls) -> OpenAIRecipeGenerator:
         """Build from .env: OPENAI_API_KEY (required), OPENAI_MODEL (optional)."""
         load_dotenv()
         api_key = os.getenv("OPENAI_API_KEY")

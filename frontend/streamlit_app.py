@@ -8,12 +8,12 @@ from pathlib import Path
 # `streamlit run frontend/...` only puts frontend/ on the import path: add the project root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import streamlit as st  # noqa: E402
-from pydantic import ValidationError  # noqa: E402
+import streamlit as st
+from pydantic import ValidationError
 
-from app.adjustment import adjust_ingredient, can_adjust, review_adjustment  # noqa: E402
-from app.llm import LLMOutputError, LLMServiceError, OpenAIRecipeGenerator  # noqa: E402
-from app.models import (  # noqa: E402
+from app.adjustment import adjust_ingredient, can_adjust, review_adjustment
+from app.llm import LLMOutputError, LLMServiceError, OpenAIRecipeGenerator
+from app.models import (
     MAX_CALORIES,
     MAX_PEOPLE,
     MIN_CALORIES,
@@ -25,8 +25,8 @@ from app.models import (  # noqa: E402
     RecipeIngredient,
     format_validation_errors,
 )
-from app.pipeline import NoUsableIngredientError, generer_repas  # noqa: E402
-from app.services.objectives import RULES  # noqa: E402
+from app.pipeline import NoUsableIngredientError, generer_repas
+from app.services.objectives import RULES
 
 logging.basicConfig(level=logging.INFO)
 
@@ -113,7 +113,7 @@ def render_review_section(result: MealResult, index: int) -> None:
 
 
 def render_quantity_buttons(recipe: FinalRecipe, recipe_index: int, i: int, columns: list) -> None:
-    for column, label, direction in ((columns[0], "−", -1), (columns[1], "+", 1)):
+    for column, label, direction in ((columns[0], "−", -1), (columns[1], "+", 1)):  # noqa: RUF001 (real minus sign)
         column.button(label, key=f"qty_{recipe_index}_{i}_{direction}",
                       on_click=change_quantity, args=(recipe_index, i, direction),
                       disabled=not can_adjust(recipe, i, direction))
@@ -201,7 +201,7 @@ def render_card(recipe: FinalRecipe, index: int) -> None:
 
 
 def render_cards(recipes: list[FinalRecipe]) -> None:
-    for column, (index, recipe) in zip(st.columns(len(recipes)), enumerate(recipes)):
+    for column, (index, recipe) in zip(st.columns(len(recipes)), enumerate(recipes), strict=True):
         with column:
             render_card(recipe, index)
 

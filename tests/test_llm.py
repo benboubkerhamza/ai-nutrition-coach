@@ -9,10 +9,10 @@ import pytest
 
 from app import llm
 from app.llm import (
+    REVIEW_SYSTEM_PROMPT,
     FakeRecipeGenerator,
     LLMOutputError,
     LLMServiceError,
-    REVIEW_SYSTEM_PROMPT,
     OpenAIRecipeGenerator,
     build_fix_prompt,
     build_generation_prompt,
