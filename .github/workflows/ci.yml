@@ -29,3 +29,34 @@ jobs:
 
       - name: Tests
         run: pytest -q
+
+  docker:
+    # Build the production image, start a container, check that the app answers.
+    needs: test # only if lint and tests passed
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Build the image
+        run: docker build -t nutrition-coach .
+
+      - name: Start a container (no API key needed to start)
+        run: docker run -d --name app -p 8501:8501 nutrition-coach
+
+      - name: Wait until the app answers
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fs http://localhost:8501/_stcore/health; then echo " -> app is up"; exit 0; fi
+            sleep 2
+          done
+          echo "App did not answer in 60 s"; docker logs app; exit 1
+
+      - name: Check the container does not run as root
+        run: test "$(docker exec app whoami)" = "appuser"
+
+      - name: Image size and container logs
+        if: always()
+        run: |
+          docker image ls nutrition-coach
+          docker logs app || true

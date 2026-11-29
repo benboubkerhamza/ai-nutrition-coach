@@ -120,7 +120,7 @@ Règles clés :
 - [x] Étape 0 : spec, fusion `dev` → `main`, tag `v1.0.0`
 - [x] Étape 1 : CI GitHub Actions (ruff + pytest à chaque push et PR)
 - [x] Étape 2 : dépendances figées, configuration, logs
-- [ ] Étape 3 : Docker
+- [x] Étape 3 : Docker (image construite et testée par la CI ; pas de Docker en local)
 - [ ] Étape 4 : déploiement
 - [ ] Étape 5 : suivi
 
