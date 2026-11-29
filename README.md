@@ -37,12 +37,17 @@ pip install -r requirements-dev.txt   # app + outils de dev (pytest, ruff)
 Copy-Item .env.example .env   # puis renseigner OPENAI_API_KEY dans .env
 ```
 
-Variables du fichier `.env` (jamais commité) :
+Variables d'environnement, lues depuis le fichier `.env` en local (jamais commité)
+ou depuis les variables du serveur en production :
 
 | Variable | Rôle |
 |---|---|
 | `OPENAI_API_KEY` | Clé API OpenAI (obligatoire pour générer des recettes) |
 | `OPENAI_MODEL` | Modèle utilisé, par défaut `gpt-5-mini` (vérifier la grille de prix) |
+| `LOG_LEVEL` | Niveau de log, par défaut `INFO` (valeur invalide → `INFO` avec un avertissement) |
+
+Dépendances : `requirements.txt` donne les plages de versions, `requirements.lock`
+les versions exactes installées partout (dev, CI, Docker).
 
 ## Lancer
 
@@ -114,7 +119,7 @@ Règles clés :
 
 - [x] Étape 0 : spec, fusion `dev` → `main`, tag `v1.0.0`
 - [x] Étape 1 : CI GitHub Actions (ruff + pytest à chaque push et PR)
-- [ ] Étape 2 : dépendances figées, configuration, logs
+- [x] Étape 2 : dépendances figées, configuration, logs
 - [ ] Étape 3 : Docker
 - [ ] Étape 4 : déploiement
 - [ ] Étape 5 : suivi

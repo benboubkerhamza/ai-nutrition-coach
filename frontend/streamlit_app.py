@@ -1,6 +1,5 @@
 """Streamlit interface: form -> generer_repas -> display. No business logic here."""
 
-import logging
 import re
 import sys
 from pathlib import Path
@@ -12,6 +11,7 @@ import streamlit as st
 from pydantic import ValidationError
 
 from app.adjustment import adjust_ingredient, can_adjust, review_adjustment
+from app.config import configure_logging
 from app.llm import LLMOutputError, LLMServiceError, OpenAIRecipeGenerator
 from app.models import (
     MAX_CALORIES,
@@ -28,7 +28,7 @@ from app.models import (
 from app.pipeline import NoUsableIngredientError, generer_repas
 from app.services.objectives import RULES
 
-logging.basicConfig(level=logging.INFO)
+configure_logging()
 
 DEFAULT_INGREDIENTS = "poulet, épinards, tomates, riz, pommes de terre"
 RESULT_KEY = "result"  # st.session_state key: keeps the last result across reruns

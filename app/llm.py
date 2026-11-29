@@ -186,11 +186,15 @@ class OpenAIRecipeGenerator:
 
     @classmethod
     def from_env(cls) -> OpenAIRecipeGenerator:
-        """Build from .env: OPENAI_API_KEY (required), OPENAI_MODEL (optional)."""
+        """Build from environment variables (or .env locally): OPENAI_API_KEY (required),
+        OPENAI_MODEL (optional)."""
         load_dotenv()
         api_key = os.getenv("OPENAI_API_KEY")
         if not api_key:
-            raise LLMServiceError("Clé API absente : ajoute OPENAI_API_KEY dans le fichier .env.")
+            raise LLMServiceError(
+                "Clé API absente : définis OPENAI_API_KEY dans le fichier .env (en local) "
+                "ou dans les variables d'environnement du serveur."
+            )
         model = os.getenv("OPENAI_MODEL") or DEFAULT_MODEL
         return cls(openai.OpenAI(api_key=api_key, max_retries=2), model)
 
@@ -244,7 +248,7 @@ class OpenAIRecipeGenerator:
 def api_error_message(error: openai.APIError) -> str:
     """User-facing French message for an OpenAI API error."""
     if isinstance(error, openai.AuthenticationError):
-        return "Clé API OpenAI invalide. Vérifie OPENAI_API_KEY dans le fichier .env."
+        return "Clé API OpenAI invalide. Vérifie OPENAI_API_KEY (fichier .env ou variables du serveur)."
     if isinstance(error, openai.RateLimitError):
         return "Quota ou limite de requêtes OpenAI atteint. Réessaie plus tard."
     if isinstance(error, (openai.APIConnectionError, openai.APITimeoutError)):

@@ -1,4 +1,4 @@
 # Development and CI tools (not installed in production)
--r requirements.txt
+-r requirements.lock
 pytest>=8
 ruff>=0.17,<0.18
